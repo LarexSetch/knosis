@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { Plus, Trash2, X } from 'lucide-react';
+import { transliterateToLabel } from '../transliterate';
 import type { OntologyContext, OntologyListItem } from '../types';
 
 type OntologyConfiguratorProps = {
@@ -11,7 +12,32 @@ type OntologyConfiguratorProps = {
   onDelete: (id: string) => void;
 };
 
+type DraftContextItem = {
+  key: string;
+  context: OntologyContext;
+  isLabelAuto: boolean;
+};
+
 const fieldClassName = 'w-full rounded border border-neutral-700 bg-neutral-950 px-2 py-1.5 text-sm outline-none focus:border-neutral-500';
+
+function getContextNameError(draftItem: DraftContextItem): string | null {
+  return draftItem.context.name.trim() ? null : 'Название не может быть пустым';
+}
+
+function getContextLabelError(
+  draftItem: DraftContextItem,
+  allItems: DraftContextItem[],
+): string | null {
+  const trimmedLabel = draftItem.context.label.trim();
+  if (!trimmedLabel) {
+    return 'Label не может быть пустым';
+  }
+
+  const isDuplicate = allItems.some(
+    (item) => item.key !== draftItem.key && item.context.label.trim() === trimmedLabel,
+  );
+  return isDuplicate ? 'Контекст с таким Label уже существует' : null;
+}
 
 export default function OntologyConfigurator({
   ontology,
@@ -21,24 +47,63 @@ export default function OntologyConfigurator({
   onDelete,
 }: OntologyConfiguratorProps) {
   const [name, setName] = useState(ontology.name);
-  const [draftContexts, setDraftContexts] = useState(contexts);
-  const canSave = name.trim() && draftContexts.every((context) => context.name.trim());
+  const [draftContexts, setDraftContexts] = useState<DraftContextItem[]>(() =>
+    contexts.map((context) => ({
+      key: crypto.randomUUID(),
+      context,
+      isLabelAuto: context.label === '' || context.label === transliterateToLabel(context.name),
+    })),
+  );
+
+  const canSave = Boolean(name.trim()) && draftContexts.every(
+    (item) => !getContextNameError(item) && !getContextLabelError(item, draftContexts),
+  );
 
   function addContext() {
     setDraftContexts((current) => [
       ...current,
-      { id: crypto.randomUUID(), name: 'Новый контекст', summary: '' },
+      {
+        key: crypto.randomUUID(),
+        context: { label: '', name: '', summary: '' },
+        isLabelAuto: true,
+      },
     ]);
   }
 
-  function updateContext(id: string, patch: Partial<OntologyContext>) {
-    setDraftContexts((current) => current.map((context) =>
-      context.id === id ? { ...context, ...patch } : context,
-    ));
+  function updateContextName(key: string, nextName: string) {
+    setDraftContexts((current) => current.map((item) => {
+      if (item.key !== key) {
+        return item;
+      }
+      return {
+        ...item,
+        context: {
+          ...item.context,
+          name: nextName,
+          label: item.isLabelAuto ? transliterateToLabel(nextName) : item.context.label,
+        },
+      };
+    }));
   }
 
-  function deleteContext(id: string) {
-    setDraftContexts((current) => current.filter((context) => context.id !== id));
+  function updateContextLabel(key: string, nextLabel: string) {
+    setDraftContexts((current) => current.map((item) => (
+      item.key === key
+        ? { ...item, isLabelAuto: false, context: { ...item.context, label: nextLabel } }
+        : item
+    )));
+  }
+
+  function updateContextSummary(key: string, summary: string) {
+    setDraftContexts((current) => current.map((item) => (
+      item.key === key
+        ? { ...item, context: { ...item.context, summary } }
+        : item
+    )));
+  }
+
+  function deleteContext(key: string) {
+    setDraftContexts((current) => current.filter((item) => item.key !== key));
   }
 
   function save() {
@@ -48,8 +113,8 @@ export default function OntologyConfigurator({
     onSave(
       ontology.id,
       name.trim(),
-      draftContexts.map((context) => ({
-        ...context,
+      draftContexts.map(({ context }) => ({
+        label: context.label.trim(),
         name: context.name.trim(),
         summary: context.summary.trim(),
       })),
@@ -100,35 +165,62 @@ export default function OntologyConfigurator({
             </div>
             {draftContexts.length ? (
               <ul className="space-y-3">
-                {draftContexts.map((context) => (
-                  <li className="rounded border border-neutral-800 p-3" key={context.id}>
-                    <div className="mb-2 flex items-center justify-between">
-                      <span className="text-xs text-neutral-400">{context.name || 'Новый контекст'}</span>
-                      <button
-                        aria-label={`Удалить контекст ${context.name}`}
-                        className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white"
-                        onClick={() => deleteContext(context.id)}
-                        type="button"
-                      >
-                        <Trash2 aria-hidden="true" size={14} />
-                      </button>
-                    </div>
-                    <div className="space-y-2">
-                      <input
-                        aria-label={`Название контекста ${context.id}`}
-                        className={fieldClassName}
-                        onChange={(event) => updateContext(context.id, { name: event.target.value })}
-                        value={context.name}
-                      />
-                      <textarea
-                        aria-label={`Описание контекста ${context.id}`}
-                        className={`${fieldClassName} min-h-16 resize-y`}
-                        onChange={(event) => updateContext(context.id, { summary: event.target.value })}
-                        value={context.summary}
-                      />
-                    </div>
-                  </li>
-                ))}
+                {draftContexts.map((draftItem) => {
+                  const { key, context } = draftItem;
+                  const nameError = getContextNameError(draftItem);
+                  const labelError = getContextLabelError(draftItem, draftContexts);
+
+                  return (
+                    <li className="rounded border border-neutral-800 p-3" key={key}>
+                      <div className="mb-2 flex items-center justify-between">
+                        <span className="text-xs text-neutral-400">{context.name || 'Новый контекст'}</span>
+                        <button
+                          aria-label={`Удалить контекст ${context.name}`}
+                          className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white"
+                          onClick={() => deleteContext(key)}
+                          type="button"
+                        >
+                          <Trash2 aria-hidden="true" size={14} />
+                        </button>
+                      </div>
+                      <div className="space-y-2">
+                        <label className="block space-y-1 text-xs text-neutral-400">
+                          Название
+                          <input
+                            aria-label={`Название контекста ${key}`}
+                            className={`${fieldClassName}${nameError ? ' border-red-700 focus:border-red-500' : ''}`}
+                            onChange={(event) => updateContextName(key, event.target.value)}
+                            value={context.name}
+                          />
+                          {nameError && (
+                            <span className="block text-xs text-red-300">{nameError}</span>
+                          )}
+                        </label>
+                        <label className="block space-y-1 text-xs text-neutral-400">
+                          Label
+                          <input
+                            aria-label={`Label контекста ${key}`}
+                            className={`${fieldClassName}${labelError ? ' border-red-700 focus:border-red-500' : ''}`}
+                            onChange={(event) => updateContextLabel(key, event.target.value)}
+                            value={context.label}
+                          />
+                          {labelError && (
+                            <span className="block text-xs text-red-300">{labelError}</span>
+                          )}
+                        </label>
+                        <label className="block space-y-1 text-xs text-neutral-400">
+                          Описание
+                          <textarea
+                            aria-label={`Описание контекста ${key}`}
+                            className={`${fieldClassName} min-h-16 resize-y`}
+                            onChange={(event) => updateContextSummary(key, event.target.value)}
+                            value={context.summary}
+                          />
+                        </label>
+                      </div>
+                    </li>
+                  );
+                })}
               </ul>
             ) : (
               <p className="rounded border border-neutral-800 p-3 text-sm text-neutral-500">

@@ -5,7 +5,7 @@ export interface Document {
 }
 
 export interface Element {
-  id: string; // system label of the element (unique ID)
+  label: string; // system label of the element (unique)
   name: string;
   summary: string;
   meta: ElementMeta;
@@ -21,23 +21,23 @@ export interface ElementMeta {
 }
 
 export interface Relation {
-  id: string; // system label of the relation (unique ID)
+  label: string; // system label of the relation
   name: string;
   summary: string;
-  sourceElementId: string;
-  targetElementId: string;
+  sourceElementLabel: string;
+  targetElementLabel: string;
 }
 
 export interface Association {
-  id: string; // system label of the association (unique ID)
+  label: string; // system label of the association
   name: string;
   summary: string;
-  elementIds: string[];
+  elementLabels: string[];
   elementsAll: boolean;
 }
 
 export interface Context {
-    id: string; // system label of the context (unique ID)
-    name: string;
-    summary: string;
+  label: string; // system label of the context
+  name: string;
+  summary: string;
 }

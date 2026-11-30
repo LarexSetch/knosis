@@ -4,7 +4,10 @@ import type { OntologyElement } from '../types';
 type VertexEditorProps = {
   vertex: OntologyElement;
   elements: OntologyElement[];
+  nameError?: string | null;
   labelError?: string | null;
+  onNameChange: (name: string) => void;
+  onLabelChange: (label: string) => void;
   onChange: (vertex: OntologyElement) => void;
 };
 
@@ -13,29 +16,35 @@ const fieldClassName = 'w-full rounded border border-neutral-700 bg-neutral-950 
 export default function VertexEditor({
   vertex,
   elements,
+  nameError,
   labelError,
+  onNameChange,
+  onLabelChange,
   onChange,
 }: VertexEditorProps) {
   return (
     <div className="space-y-4">
       <label className="block space-y-1 text-xs text-neutral-400">
+        Название
+        <input
+          className={`${fieldClassName}${nameError ? ' border-red-700 focus:border-red-500' : ''}`}
+          onChange={(event) => onNameChange(event.target.value)}
+          value={vertex.name}
+        />
+        {nameError && (
+          <span className="block text-xs text-red-300">{nameError}</span>
+        )}
+      </label>
+      <label className="block space-y-1 text-xs text-neutral-400">
         Label
         <input
           className={`${fieldClassName}${labelError ? ' border-red-700 focus:border-red-500' : ''}`}
-          onChange={(event) => onChange({ ...vertex, id: event.target.value })}
-          value={vertex.id}
+          onChange={(event) => onLabelChange(event.target.value)}
+          value={vertex.label}
         />
         {labelError && (
           <span className="block text-xs text-red-300">{labelError}</span>
         )}
-      </label>
-      <label className="block space-y-1 text-xs text-neutral-400">
-        Название
-        <input
-          className={fieldClassName}
-          onChange={(event) => onChange({ ...vertex, name: event.target.value })}
-          value={vertex.name}
-        />
       </label>
       <label className="block space-y-1 text-xs text-neutral-400">
         Описание

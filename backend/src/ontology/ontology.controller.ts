@@ -5,14 +5,16 @@ import {
   Get,
   HttpCode,
   HttpStatus,
+  Inject,
   NotFoundException,
   Param,
   Post,
   Put,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
+import { Repository } from 'typeorm';
+import type { Document } from './dto/ontology.dto';
 import type {
   CreateOntologyRequest,
   DeleteOntologyRequest,
@@ -27,12 +29,22 @@ import type {
   UpdateOntologyResponse,
 } from './dto/responses.dto';
 import { OntologyEntity } from './ontology.entity';
+import {
+  ONTOLOGY_GRAPH_SERVICE_TOKEN,
+  ONTOLOGY_SERVICE_TOKEN,
+  type OntologyGraphService,
+  type OntologyService,
+} from './ontology.service';
 
 @Controller('ontology')
 export class OntologyController {
   constructor(
     @InjectRepository(OntologyEntity)
     private readonly ontologyRepository: Repository<OntologyEntity>,
+    @Inject(ONTOLOGY_SERVICE_TOKEN)
+    private readonly ontologyService: OntologyService,
+    @Inject(ONTOLOGY_GRAPH_SERVICE_TOKEN)
+    private readonly graphService: OntologyGraphService,
   ) {}
 
   @Post()
@@ -46,7 +58,8 @@ export class OntologyController {
       data: request.data,
     });
     const saved = await this.ontologyRepository.save(entity);
-    return this.toCreateResponse(saved);
+    await this.syncGraphs(saved.id, saved.data);
+    return this.toDetailResponse(saved);
   }
 
   @Get()
@@ -75,7 +88,7 @@ export class OntologyController {
       throw new NotFoundException(`Ontology "${request.id}" was not found`);
     }
 
-    return this.toGetResponse(entity);
+    return this.toDetailResponse(entity);
   }
 
   @Put(':id')
@@ -98,7 +111,10 @@ export class OntologyController {
     }
 
     const saved = await this.ontologyRepository.save(entity);
-    return this.toUpdateResponse(saved);
+    if (request.data !== undefined) {
+      await this.syncGraphs(saved.id, saved.data);
+    }
+    return this.toDetailResponse(saved);
   }
 
   @Delete(':id')
@@ -110,27 +126,16 @@ export class OntologyController {
     }
   }
 
-  private toCreateResponse(entity: OntologyEntity): CreateOntologyResponse {
-    return {
-      id: entity.id,
-      name: entity.name,
-      data: entity.data,
-      createdAt: this.toIsoString(entity.created_at),
-      updatedAt: this.toIsoString(entity.updated_at),
-    };
+  private async syncGraphs(ontologyId: string, ontology: Document): Promise<void> {
+    const graphNames = await this.graphService.findAllByOntologyId(ontologyId);
+    for (const graphName of graphNames) {
+      await this.ontologyService.withGraph(graphName).updateGraph(ontology);
+    }
   }
 
-  private toGetResponse(entity: OntologyEntity): GetOntologyResponse {
-    return {
-      id: entity.id,
-      name: entity.name,
-      data: entity.data,
-      createdAt: this.toIsoString(entity.created_at),
-      updatedAt: this.toIsoString(entity.updated_at),
-    };
-  }
-
-  private toUpdateResponse(entity: OntologyEntity): UpdateOntologyResponse {
+  private toDetailResponse(
+    entity: OntologyEntity,
+  ): CreateOntologyResponse | GetOntologyResponse | UpdateOntologyResponse {
     return {
       id: entity.id,
       name: entity.name,

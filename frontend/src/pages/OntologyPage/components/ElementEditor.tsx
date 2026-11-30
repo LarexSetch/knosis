@@ -1,6 +1,14 @@
 import { useCallback, useEffect, useRef, useState, type FocusEvent } from 'react';
 import { X } from 'lucide-react';
-import type { GraphSelection, OntologyDocument, OntologyElement, OntologyRelation } from '../types';
+import { transliterateToLabel } from '../transliterate';
+import type {
+  DraftNewGraphItem,
+  ElementUpdateTarget,
+  GraphSelection,
+  OntologyDocument,
+  OntologyElement,
+  OntologyRelation,
+} from '../types';
 import EdgeEditor from './EdgeEditor';
 import VertexEditor from './VertexEditor';
 
@@ -8,10 +16,12 @@ type EditableItem = OntologyElement | OntologyRelation;
 
 type ElementEditorProps = {
   selection: GraphSelection;
+  draftNewItem: DraftNewGraphItem;
   document: OntologyDocument;
   onClose: () => void;
-  onChange: (item: EditableItem, previousId: string) => void;
-  onDelete: (kind: 'vertex' | 'edge', id: string) => void;
+  onChange: (item: EditableItem, target: ElementUpdateTarget) => void;
+  onCreateDraft: (item: EditableItem, selectAfterCreate: boolean) => void;
+  onDelete: (selection: Exclude<GraphSelection, null>) => void;
 };
 
 function isVertexItem(item: EditableItem): item is OntologyElement {
@@ -22,77 +32,166 @@ function serializeItem(item: EditableItem): string {
   return JSON.stringify(item);
 }
 
+function getItemNameError(draft: EditableItem | undefined): string | null {
+  if (!draft) {
+    return null;
+  }
+  return draft.name.trim() ? null : 'Название не может быть пустым';
+}
+
 function getItemLabelError(
   draft: EditableItem | undefined,
-  previousId: string,
+  previousLabel: string,
   document: OntologyDocument,
 ): string | null {
   if (!draft) {
     return null;
   }
 
-  const trimmedId = draft.id.trim();
-  if (!trimmedId) {
+  const trimmedLabel = draft.label.trim();
+  if (!trimmedLabel) {
     return 'Label не может быть пустым';
   }
 
-  const siblings = isVertexItem(draft) ? document.elements : document.relations;
-  const isDuplicate = siblings.some((item) => item.id !== previousId && item.id === trimmedId);
+  if (!isVertexItem(draft)) {
+    return null;
+  }
+
+  const isDuplicate = document.elements.some(
+    (element) => element.label !== previousLabel && element.label === trimmedLabel,
+  );
   return isDuplicate ? 'Элемент с таким Label уже существует' : null;
+}
+
+function selectionToTarget(selection: GraphSelection): ElementUpdateTarget | null {
+  if (!selection) {
+    return null;
+  }
+  if (selection.kind === 'vertex') {
+    return { kind: 'vertex', previousLabel: selection.label };
+  }
+  if (selection.kind === 'edge') {
+    return { kind: 'edge', index: selection.index };
+  }
+  return null;
+}
+
+function isLabelSyncedWithName(item: EditableItem | undefined): boolean {
+  if (!item) {
+    return true;
+  }
+  return item.label === '' || item.label === transliterateToLabel(item.name);
 }
 
 export default function ElementEditor({
   selection,
+  draftNewItem,
   document,
   onClose,
   onChange,
+  onCreateDraft,
   onDelete,
 }: ElementEditorProps) {
-  const isVertex = selection?.kind === 'vertex';
-  const sourceItem = selection
-    ? isVertex
-      ? document.elements.find((element) => element.id === selection.id)
-      : document.relations.find((relation) => relation.id === selection.id)
+  const sourceItem: EditableItem | undefined = selection
+    ? selection.kind === 'vertex'
+      ? document.elements.find((element) => element.label === selection.label)
+      : selection.kind === 'edge'
+        ? document.relations[selection.index]
+        : selection.kind === 'draft-vertex' && draftNewItem?.kind === 'vertex'
+          ? draftNewItem.element
+          : selection.kind === 'draft-edge' && draftNewItem?.kind === 'edge'
+            ? draftNewItem.relation
+            : undefined
     : undefined;
 
-  const selectionKey = selection ? `${selection.kind}:${selection.id}` : null;
+  const isDraftSelection = selection?.kind === 'draft-vertex' || selection?.kind === 'draft-edge';
+
+  const selectionKey = selection
+    ? selection.kind === 'vertex'
+      ? `vertex:${selection.label}`
+      : selection.kind === 'edge'
+        ? `edge:${selection.index}`
+        : selection.kind
+    : null;
 
   const [draft, setDraft] = useState<EditableItem | undefined>(sourceItem);
   const draftRef = useRef<EditableItem | undefined>(sourceItem);
   const sourceItemRef = useRef<EditableItem | undefined>(sourceItem);
+  const selectionRef = useRef<GraphSelection>(selection);
   const documentRef = useRef<OntologyDocument>(document);
-  const committedIdRef = useRef<string>(sourceItem?.id ?? '');
+  const committedTargetRef = useRef<ElementUpdateTarget | null>(selectionToTarget(selection));
   const committedSnapshotRef = useRef<string>(sourceItem ? serializeItem(sourceItem) : '');
+  const isLabelAutoRef = useRef<boolean>(isLabelSyncedWithName(sourceItem));
   const onChangeRef = useRef(onChange);
+  const onCreateDraftRef = useRef(onCreateDraft);
 
   sourceItemRef.current = sourceItem;
+  selectionRef.current = selection;
   documentRef.current = document;
   onChangeRef.current = onChange;
+  onCreateDraftRef.current = onCreateDraft;
 
   const updateDraft = useCallback((nextItem: EditableItem) => {
     draftRef.current = nextItem;
     setDraft(nextItem);
   }, []);
 
-  const commitIfDirty = useCallback(() => {
+  const commitIfDirty = useCallback((selectAfterCreate = false) => {
     const currentDraft = draftRef.current;
-    if (!currentDraft) {
+    const currentSelection = selectionRef.current;
+    if (!currentDraft || !currentSelection) {
       return;
     }
 
-    const previousId = committedIdRef.current;
-    const siblings = isVertexItem(currentDraft)
-      ? documentRef.current.elements
-      : documentRef.current.relations;
-    if (!siblings.some((item) => item.id === previousId)) {
+    const isDraft = currentSelection.kind === 'draft-vertex' || currentSelection.kind === 'draft-edge';
+    const target = committedTargetRef.current;
+
+    if (getItemNameError(currentDraft)) {
       return;
     }
 
-    if (getItemLabelError(currentDraft, previousId, documentRef.current)) {
+    if (isDraft) {
+      if (getItemLabelError(currentDraft, '', documentRef.current)) {
+        return;
+      }
+
+      const normalizedDraft: EditableItem = {
+        ...currentDraft,
+        name: currentDraft.name.trim(),
+        label: currentDraft.label.trim(),
+      };
+      draftRef.current = undefined;
+      committedTargetRef.current = null;
+      committedSnapshotRef.current = '';
+      onCreateDraftRef.current(normalizedDraft, selectAfterCreate);
       return;
     }
 
-    const normalizedDraft: EditableItem = { ...currentDraft, id: currentDraft.id.trim() };
+    if (!target) {
+      return;
+    }
+
+    if (target.kind === 'vertex') {
+      if (!documentRef.current.elements.some((element) => element.label === target.previousLabel)) {
+        return;
+      }
+      if (getItemLabelError(currentDraft, target.previousLabel, documentRef.current)) {
+        return;
+      }
+    } else {
+      if (!documentRef.current.relations[target.index]) {
+        return;
+      }
+      if (getItemLabelError(currentDraft, '', documentRef.current)) {
+        return;
+      }
+    }
+
+    const normalizedDraft: EditableItem = {
+      ...currentDraft,
+      name: currentDraft.name.trim(),
+      label: currentDraft.label.trim(),
+    };
 
     const serialized = serializeItem(normalizedDraft);
     if (serialized === committedSnapshotRef.current) {
@@ -100,17 +199,20 @@ export default function ElementEditor({
     }
 
     draftRef.current = normalizedDraft;
-    committedIdRef.current = normalizedDraft.id;
+    committedTargetRef.current = target.kind === 'vertex'
+      ? { kind: 'vertex', previousLabel: normalizedDraft.label }
+      : target;
     committedSnapshotRef.current = serialized;
     setDraft(normalizedDraft);
-    onChangeRef.current(normalizedDraft, previousId);
+    onChangeRef.current(normalizedDraft, target);
   }, []);
 
   useEffect(() => {
     const nextSource = sourceItemRef.current;
     draftRef.current = nextSource;
-    committedIdRef.current = nextSource?.id ?? '';
+    committedTargetRef.current = selectionToTarget(selectionRef.current);
     committedSnapshotRef.current = nextSource ? serializeItem(nextSource) : '';
+    isLabelAutoRef.current = isLabelSyncedWithName(nextSource);
     setDraft(nextSource);
 
     return () => {
@@ -157,12 +259,38 @@ export default function ElementEditor({
     return null;
   }
 
-  const labelError = getItemLabelError(draft, committedIdRef.current, document);
-  const isDirty = serializeItem(draft) !== committedSnapshotRef.current;
+  const previousVertexLabel = committedTargetRef.current?.kind === 'vertex'
+    ? committedTargetRef.current.previousLabel
+    : '';
+  const nameError = getItemNameError(draft);
+  const labelError = getItemLabelError(draft, previousVertexLabel, document);
+  const isDirty = isDraftSelection || serializeItem(draft) !== committedSnapshotRef.current;
+
+  function handleNameChange(nextName: string) {
+    const currentDraft = draftRef.current;
+    if (!currentDraft) {
+      return;
+    }
+
+    const nextDraft: EditableItem = isLabelAutoRef.current
+      ? { ...currentDraft, name: nextName, label: transliterateToLabel(nextName) }
+      : { ...currentDraft, name: nextName };
+    updateDraft(nextDraft);
+  }
+
+  function handleLabelChange(nextLabel: string) {
+    const currentDraft = draftRef.current;
+    if (!currentDraft) {
+      return;
+    }
+
+    isLabelAutoRef.current = false;
+    updateDraft({ ...currentDraft, label: nextLabel });
+  }
 
   function handleBlur(event: FocusEvent<HTMLElement>) {
     if (!event.currentTarget.contains(event.relatedTarget as Node | null)) {
-      commitIfDirty();
+      commitIfDirty(true);
     }
   }
 
@@ -172,18 +300,24 @@ export default function ElementEditor({
   }
 
   function handleDelete() {
-    const currentDraft = draftRef.current;
-    const idToDelete = committedIdRef.current;
-    if (!currentDraft || !idToDelete) {
+    const currentSelection = selectionRef.current;
+    if (!draftRef.current || !currentSelection) {
       return;
     }
 
-    const kind = isVertexItem(currentDraft) ? 'vertex' : 'edge';
+    const target = committedTargetRef.current;
+    const selectionToDelete: Exclude<GraphSelection, null> =
+      currentSelection.kind === 'draft-vertex' || currentSelection.kind === 'draft-edge'
+        ? currentSelection
+        : target?.kind === 'vertex'
+          ? { kind: 'vertex', label: target.previousLabel }
+          : { kind: 'edge', index: target?.index ?? 0 };
+
     // Clear draft refs before deleting so unmount cleanup does not commit a stale edit.
     draftRef.current = undefined;
-    committedIdRef.current = '';
+    committedTargetRef.current = null;
     committedSnapshotRef.current = '';
-    onDelete(kind, idToDelete);
+    onDelete(selectionToDelete);
   }
 
   return (
@@ -208,11 +342,21 @@ export default function ElementEditor({
         <VertexEditor
           elements={document.elements}
           labelError={labelError}
+          nameError={nameError}
           onChange={updateDraft}
+          onLabelChange={handleLabelChange}
+          onNameChange={handleNameChange}
           vertex={draft}
         />
       ) : (
-        <EdgeEditor edge={draft} labelError={labelError} onChange={updateDraft} />
+        <EdgeEditor
+          edge={draft}
+          labelError={labelError}
+          nameError={nameError}
+          onChange={updateDraft}
+          onLabelChange={handleLabelChange}
+          onNameChange={handleNameChange}
+        />
       )}
 
       <div className="mt-4 flex items-center justify-between gap-2 border-t border-neutral-800 pt-3">
@@ -225,8 +369,8 @@ export default function ElementEditor({
         </button>
         <button
           className="rounded border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-100 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={!isDirty || Boolean(labelError)}
-          onClick={commitIfDirty}
+          disabled={!isDirty || Boolean(nameError) || Boolean(labelError)}
+          onClick={() => commitIfDirty(true)}
           type="button"
         >
           Сохранить

@@ -1,14 +1,16 @@
 import { Avatar, DropdownMenu } from 'radix-ui';
-import { ChevronDown, Command, FileText, Layers3, LayoutDashboard, Network, Settings } from 'lucide-react';
+import { ChevronDown, Command, FileText, Layers3, LayoutDashboard, Network, Settings, Upload } from 'lucide-react';
 import { Link, Outlet, Route, Routes } from 'react-router-dom';
 import GraphPage from './pages/GraphPage';
 import HomePage from './pages/HomePage';
+import ImportPage from './pages/ImportPage';
 import OntologyPage from './pages/OntologyPage';
 
 const applications = [
   { label: 'Обзор', icon: LayoutDashboard, to: '/' },
   { label: 'Граф знаний', icon: Network, to: '/graph' },
   { label: 'Документы', icon: FileText, to: '/documents' },
+  { label: 'Импорт знаний', icon: Upload, to: '/import' },
   { label: 'Онтология', icon: Layers3, to: '/ontology' },
 ];
 
@@ -102,6 +104,7 @@ export function App() {
         <Route index element={<HomePage />} />
         <Route path="graph" element={<GraphPage />} />
         <Route path="documents" element={<DocumentsPage />} />
+        <Route path="import" element={<ImportPage />} />
         <Route path="ontology" element={<OntologyPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>

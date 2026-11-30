@@ -16,12 +16,13 @@ export interface Node {
   id: string;
   ontology: {
     id: string;
-    elementId: string;
+    elementLabel: string;
   };
   name: string;
   summary: string;
   value: string;
   meta: Meta;
+  embeding: number[];
 }
 
 export interface Meta {
@@ -37,7 +38,7 @@ export interface Relation {
   targetId: string;
   ontology: {
     id: string;
-    relationId: string;
+    relationLabel: string;
   };
 }
 
@@ -46,7 +47,7 @@ export interface Context {
   summary: string;
   ontology: {
     id: string;
-    contextId: string;
+    contextLabel: string;
   };
 }
 

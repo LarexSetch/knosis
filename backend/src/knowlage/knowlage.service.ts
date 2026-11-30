@@ -1,3 +1,7 @@
+import { Injectable } from '@nestjs/common';
+import { InjectRepository } from '@nestjs/typeorm';
+import { Repository } from 'typeorm';
+import type { OntologyGraphService } from '../ontology/ontology.service';
 import type {
   Context,
   ContextNodeRelation,
@@ -5,6 +9,7 @@ import type {
   Node,
   Relation,
 } from './dto/graph.dto';
+import { KnowledgeEntity } from './knowledge.entity';
 
 export const GRAPH_SERVICE_TOKEN = 'GraphService';
 
@@ -22,4 +27,29 @@ interface GraphElemenetModifyer {
   findRelations(): Promise<Relation[]>;
   findContexts(): Promise<Context[]>;
   findContextRelations(): Promise<ContextNodeRelation[]>;
+}
+
+/**
+ * Resolves Apache AGE graph names for knowledge bases linked to an ontology.
+ */
+@Injectable()
+export class KnowledgeService implements OntologyGraphService {
+  constructor(
+    @InjectRepository(KnowledgeEntity)
+    private readonly knowledgeRepository: Repository<KnowledgeEntity>,
+  ) {}
+
+  async findAllByOntologyId(ontologyId: string): Promise<string[]> {
+    const entities = await this.knowledgeRepository.find({
+      where: { ontology: { id: ontologyId } },
+      select: { id: true },
+    });
+
+    return entities.map((entity) => this.toGraphName(entity.id));
+  }
+
+  private toGraphName(knowledgeId: string): string {
+    const sanitized = knowledgeId.trim().replace(/[^a-zA-Z0-9_]/g, '_');
+    return `knowledge_${sanitized}`.slice(0, 63);
+  }
 }

@@ -9,20 +9,30 @@ type AssociationsListProps = {
   onChange: (associations: OntologyAssociation[]) => void;
 };
 
+type EditingAssociationState = {
+  isNew: boolean;
+  previousLabel: string;
+  association: OntologyAssociation;
+};
+
 export default function AssociationsList({ associations, elements, onChange }: AssociationsListProps) {
-  const [editingAssociation, setEditingAssociation] = useState<OntologyAssociation | null>(null);
+  const [editing, setEditing] = useState<EditingAssociationState | null>(null);
 
   function saveAssociation(association: OntologyAssociation) {
-    const exists = associations.some((item) => item.id === association.id);
-    onChange(exists
-      ? associations.map((item) => item.id === association.id ? association : item)
-      : [...associations, association],
+    if (!editing) {
+      return;
+    }
+
+    onChange(
+      editing.isNew
+        ? [...associations, association]
+        : associations.map((item) => (item.label === editing.previousLabel ? association : item)),
     );
-    setEditingAssociation(null);
+    setEditing(null);
   }
 
-  function deleteAssociation(id: string) {
-    onChange(associations.filter((association) => association.id !== id));
+  function deleteAssociation(label: string) {
+    onChange(associations.filter((association) => association.label !== label));
   }
 
   return (
@@ -32,12 +42,16 @@ export default function AssociationsList({ associations, elements, onChange }: A
         <button
           aria-label="Добавить ассоциацию"
           className="rounded p-1 hover:bg-neutral-800"
-          onClick={() => setEditingAssociation({
-            id: crypto.randomUUID(),
-            name: '',
-            summary: '',
-            elementIds: [],
-            elementsAll: false,
+          onClick={() => setEditing({
+            isNew: true,
+            previousLabel: '',
+            association: {
+              label: '',
+              name: '',
+              summary: '',
+              elementLabels: [],
+              elementsAll: false,
+            },
           })}
           type="button"
         >
@@ -47,21 +61,29 @@ export default function AssociationsList({ associations, elements, onChange }: A
       {associations.length ? (
         <ul className="space-y-1">
           {associations.map((association) => (
-            <li className="flex items-start gap-1 rounded border border-neutral-800 p-2" key={association.id}>
+            <li className="flex items-start gap-1 rounded border border-neutral-800 p-2" key={association.label}>
               <button
                 className="min-w-0 flex-1 text-left"
-                onClick={() => setEditingAssociation(association)}
+                onClick={() => setEditing({
+                  isNew: false,
+                  previousLabel: association.label,
+                  association,
+                })}
                 type="button"
               >
                 <span className="block truncate text-xs text-neutral-200">{association.name}</span>
                 <span className="mt-1 block text-xs text-neutral-500">
-                  {association.elementsAll ? 'Все элементы' : `${association.elementIds.length} элементов`}
+                  {association.elementsAll ? 'Все элементы' : `${association.elementLabels.length} элементов`}
                 </span>
               </button>
               <button
                 aria-label={`Редактировать ассоциацию ${association.name}`}
                 className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white"
-                onClick={() => setEditingAssociation(association)}
+                onClick={() => setEditing({
+                  isNew: false,
+                  previousLabel: association.label,
+                  association,
+                })}
                 type="button"
               >
                 <Pencil aria-hidden="true" size={13} />
@@ -69,7 +91,7 @@ export default function AssociationsList({ associations, elements, onChange }: A
               <button
                 aria-label={`Удалить ассоциацию ${association.name}`}
                 className="rounded p-1 text-neutral-400 hover:bg-neutral-800 hover:text-white"
-                onClick={() => deleteAssociation(association.id)}
+                onClick={() => deleteAssociation(association.label)}
                 type="button"
               >
                 <Trash2 aria-hidden="true" size={13} />
@@ -81,13 +103,16 @@ export default function AssociationsList({ associations, elements, onChange }: A
         <p className="text-xs text-neutral-500">Нет ассоциаций</p>
       )}
 
-      {editingAssociation && (
+      {editing && (
         <AssociationEditor
-          association={editingAssociation}
+          association={editing.association}
           elements={elements}
+          existingLabels={associations
+            .map((item) => item.label)
+            .filter((label) => editing.isNew || label !== editing.previousLabel)}
           onOpenChange={(open) => {
             if (!open) {
-              setEditingAssociation(null);
+              setEditing(null);
             }
           }}
           onSave={saveAssociation}

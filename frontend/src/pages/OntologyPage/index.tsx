@@ -13,6 +13,8 @@ import {
   removeRelation,
 } from './ontologyApi';
 import type {
+  DraftNewGraphItem,
+  ElementUpdateTarget,
   GraphSelection,
   OntologyContext,
   OntologyDocument,
@@ -30,6 +32,7 @@ export default function OntologyPage() {
   const [documents, setDocuments] = useState<Record<string, OntologyDocument>>({});
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [selection, setSelection] = useState<GraphSelection>(null);
+  const [draftNewItem, setDraftNewItem] = useState<DraftNewGraphItem>(null);
   const [configuringId, setConfiguringId] = useState<string | null>(null);
   const [isLoadingList, setIsLoadingList] = useState(true);
   const [isLoadingDocument, setIsLoadingDocument] = useState(false);
@@ -128,6 +131,7 @@ export default function OntologyPage() {
       setDocuments((current) => ({ ...current, [created.ontology.id]: created.document }));
       setSelectedId(created.ontology.id);
       setSelection(null);
+      setDraftNewItem(null);
       setErrorMessage(null);
     } catch (error) {
       if (isMountedRef.current) {
@@ -176,6 +180,7 @@ export default function OntologyPage() {
       if (selectedId === id) {
         setSelectedId(remaining[0]?.id ?? null);
         setSelection(null);
+        setDraftNewItem(null);
       }
       setConfiguringId(null);
       setErrorMessage(null);
@@ -212,23 +217,66 @@ export default function OntologyPage() {
     }
   }
 
-  function handleElementChange(item: OntologyElement | OntologyRelation, previousId: string) {
-    void saveDocumentUpdate((current) => applyElementUpdate(current, item, previousId));
-    const kind = 'meta' in item ? 'vertex' : 'edge';
-    if (item.id !== previousId) {
-      setSelection((current) => (current?.kind === kind && current.id === previousId
-        ? { kind, id: item.id }
+  function handleElementChange(
+    item: OntologyElement | OntologyRelation,
+    target: ElementUpdateTarget,
+  ) {
+    void saveDocumentUpdate((current) => applyElementUpdate(current, item, target));
+    if (target.kind === 'vertex' && 'meta' in item && item.label !== target.previousLabel) {
+      setSelection((current) => (current?.kind === 'vertex' && current.label === target.previousLabel
+        ? { kind: 'vertex', label: item.label }
         : current));
     }
   }
 
-  function moveVertex(id: string, position: { x: number; y: number }) {
+  function handleCreateDraft(item: OntologyElement | OntologyRelation, selectAfterCreate: boolean) {
+    const currentDocument = selectedId ? documentsRef.current[selectedId] : undefined;
+    if (!currentDocument) {
+      return;
+    }
+
+    if ('meta' in item) {
+      void saveDocumentUpdate((current) => ({
+        ...current,
+        elements: [...current.elements, item],
+      }));
+      setDraftNewItem(null);
+      if (selectAfterCreate) {
+        setSelection({ kind: 'vertex', label: item.label });
+      }
+      return;
+    }
+
+    const newIndex = currentDocument.relations.length;
     void saveDocumentUpdate((current) => ({
       ...current,
-      elements: current.elements.map((vertex) => (vertex.id === id
+      relations: [...current.relations, item],
+    }));
+    setDraftNewItem(null);
+    if (selectAfterCreate) {
+      setSelection({ kind: 'edge', index: newIndex });
+    }
+  }
+
+  function moveVertex(label: string, position: { x: number; y: number }) {
+    void saveDocumentUpdate((current) => ({
+      ...current,
+      elements: current.elements.map((vertex) => (vertex.label === label
         ? { ...vertex, meta: { ...vertex.meta, position } }
         : vertex)),
     }));
+  }
+
+  function moveDraftVertex(position: { x: number; y: number }) {
+    setDraftNewItem((current) => (current?.kind === 'vertex'
+      ? {
+          kind: 'vertex',
+          element: {
+            ...current.element,
+            meta: { ...current.element.meta, position },
+          },
+        }
+      : current));
   }
 
   function addVertex() {
@@ -238,37 +286,69 @@ export default function OntologyPage() {
     }
 
     const newElement = buildNewOntologyElement(currentDocument.elements);
-    void saveDocumentUpdate((current) => ({
-      ...current,
-      elements: [...current.elements, newElement],
-    }));
-    setSelection({ kind: 'vertex', id: newElement.id });
+    setDraftNewItem({ kind: 'vertex', element: newElement });
+    setSelection({ kind: 'draft-vertex' });
   }
 
-  function deleteSelectedItem(kind: 'vertex' | 'edge', id: string) {
+  function deleteSelectedItem(targetSelection: Exclude<GraphSelection, null>) {
+    if (targetSelection.kind === 'draft-vertex' || targetSelection.kind === 'draft-edge') {
+      setDraftNewItem(null);
+      setSelection(null);
+      return;
+    }
+
     void saveDocumentUpdate((current) => (
-      kind === 'vertex' ? removeElement(current, id) : removeRelation(current, id)
+      targetSelection.kind === 'vertex'
+        ? removeElement(current, targetSelection.label)
+        : removeRelation(current, targetSelection.index)
     ));
-    setSelection((current) => (current?.kind === kind && current.id === id ? null : current));
+    setSelection((current) => {
+      if (!current) {
+        return current;
+      }
+      if (targetSelection.kind === 'vertex') {
+        if (current.kind === 'vertex') {
+          return current.label === targetSelection.label ? null : current;
+        }
+        return null;
+      }
+      if (current.kind === 'edge') {
+        if (current.index === targetSelection.index) {
+          return null;
+        }
+        return current.index > targetSelection.index
+          ? { kind: 'edge', index: current.index - 1 }
+          : current;
+      }
+      return current;
+    });
   }
 
-  function deleteEdge(relationId: string) {
-    deleteSelectedItem('edge', relationId);
+  function deleteEdge(relationIndex: number) {
+    deleteSelectedItem({ kind: 'edge', index: relationIndex });
   }
 
-  function connectVertices(sourceElementId: string, targetElementId: string) {
-    const newRelation = buildNewOntologyRelation(sourceElementId, targetElementId);
-    void saveDocumentUpdate((current) => ({
-      ...current,
-      relations: [...current.relations, newRelation],
-    }));
-    setSelection({ kind: 'edge', id: newRelation.id });
+  function connectVertices(sourceElementLabel: string, targetElementLabel: string) {
+    const newRelation = buildNewOntologyRelation(sourceElementLabel, targetElementLabel);
+    setDraftNewItem({ kind: 'edge', relation: newRelation });
+    setSelection({ kind: 'draft-edge' });
   }
 
-  function reconnectEdge(relationId: string, sourceElementId: string, targetElementId: string) {
+  function reconnectEdge(
+    relationIndex: number,
+    sourceElementLabel: string,
+    targetElementLabel: string,
+  ) {
     void saveDocumentUpdate((current) =>
-      reconnectRelation(current, relationId, sourceElementId, targetElementId),
+      reconnectRelation(current, relationIndex, sourceElementLabel, targetElementLabel),
     );
+  }
+
+  function handleSelect(nextSelection: GraphSelection) {
+    if (nextSelection?.kind !== 'draft-vertex' && nextSelection?.kind !== 'draft-edge') {
+      setDraftNewItem(null);
+    }
+    setSelection(nextSelection);
   }
 
   return (
@@ -295,6 +375,7 @@ export default function OntologyPage() {
           onSelect={(id) => {
             setSelectedId(id);
             setSelection(null);
+            setDraftNewItem(null);
           }}
           onAdd={addOntology}
           onConfigure={(ontology) => setConfiguringId(ontology.id)}
@@ -303,17 +384,25 @@ export default function OntologyPage() {
           <>
             <GraphEditor
               document={document}
+              draftNewItem={draftNewItem}
+              selection={selection}
               onAddVertex={addVertex}
               onConnect={connectVertices}
               onDeleteEdge={deleteEdge}
+              onMoveDraftVertex={moveDraftVertex}
               onMoveVertex={moveVertex}
               onReconnect={reconnectEdge}
-              onSelect={setSelection}
+              onSelect={handleSelect}
             />
             <ElementEditor
               document={document}
+              draftNewItem={draftNewItem}
               onChange={handleElementChange}
-              onClose={() => setSelection(null)}
+              onClose={() => {
+                setDraftNewItem(null);
+                setSelection(null);
+              }}
+              onCreateDraft={handleCreateDraft}
               onDelete={deleteSelectedItem}
               selection={selection}
             />

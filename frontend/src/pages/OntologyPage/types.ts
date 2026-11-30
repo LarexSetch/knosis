@@ -20,6 +20,17 @@ export type OntologyListItem = {
 };
 
 export type GraphSelection =
-  | { kind: 'vertex'; id: string }
-  | { kind: 'edge'; id: string }
+  | { kind: 'vertex'; label: string }
+  | { kind: 'edge'; index: number }
+  | { kind: 'draft-vertex' }
+  | { kind: 'draft-edge' }
   | null;
+
+export type DraftNewGraphItem =
+  | { kind: 'vertex'; element: OntologyElement }
+  | { kind: 'edge'; relation: OntologyRelation }
+  | null;
+
+export type ElementUpdateTarget =
+  | { kind: 'vertex'; previousLabel: string }
+  | { kind: 'edge'; index: number };

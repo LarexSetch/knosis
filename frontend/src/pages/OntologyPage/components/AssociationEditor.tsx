@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { Dialog } from 'radix-ui';
 import { X } from 'lucide-react';
+import { transliterateToLabel } from '../transliterate';
 import type { OntologyAssociation, OntologyElement } from '../types';
 
 type AssociationEditorProps = {
   association: OntologyAssociation;
   elements: OntologyElement[];
+  existingLabels: string[];
   onOpenChange: (open: boolean) => void;
   onSave: (association: OntologyAssociation) => void;
 };
@@ -15,30 +17,64 @@ const fieldClassName = 'w-full rounded border border-neutral-700 bg-neutral-950 
 export default function AssociationEditor({
   association,
   elements,
+  existingLabels,
   onOpenChange,
   onSave,
 }: AssociationEditorProps) {
   const [draft, setDraft] = useState(association);
+  const [isLabelAuto, setIsLabelAuto] = useState(
+    () => association.label === '' || association.label === transliterateToLabel(association.name),
+  );
 
   useEffect(() => {
     setDraft(association);
+    setIsLabelAuto(
+      association.label === '' || association.label === transliterateToLabel(association.name),
+    );
   }, [association]);
 
+  const trimmedName = draft.name.trim();
+  const trimmedLabel = draft.label.trim();
+  const nameError = trimmedName ? null : 'Название не может быть пустым';
+  const labelError = !trimmedLabel
+    ? 'Label не может быть пустым'
+    : existingLabels.includes(trimmedLabel)
+      ? 'Ассоциация с таким Label уже существует'
+      : null;
+  const canSave = !nameError && !labelError;
+
+  function handleNameChange(nextName: string) {
+    setDraft((current) => ({
+      ...current,
+      name: nextName,
+      label: isLabelAuto ? transliterateToLabel(nextName) : current.label,
+    }));
+  }
+
+  function handleLabelChange(nextLabel: string) {
+    setIsLabelAuto(false);
+    setDraft((current) => ({ ...current, label: nextLabel }));
+  }
+
   function save() {
-    const name = draft.name.trim();
-    if (!name) {
+    if (!canSave) {
       return;
     }
-    onSave({ ...draft, name, summary: draft.summary.trim() });
+    onSave({
+      ...draft,
+      name: trimmedName,
+      label: trimmedLabel,
+      summary: draft.summary.trim(),
+    });
     onOpenChange(false);
   }
 
-  function setElementSelected(id: string, selected: boolean) {
+  function setElementSelected(label: string, selected: boolean) {
     setDraft((current) => ({
       ...current,
-      elementIds: selected
-        ? [...new Set([...current.elementIds, id])]
-        : current.elementIds.filter((elementId) => elementId !== id),
+      elementLabels: selected
+        ? [...new Set([...current.elementLabels, label])]
+        : current.elementLabels.filter((elementLabel) => elementLabel !== label),
     }));
   }
 
@@ -66,10 +102,24 @@ export default function AssociationEditor({
               Название
               <input
                 autoFocus
-                className={fieldClassName}
-                onChange={(event) => setDraft((current) => ({ ...current, name: event.target.value }))}
+                className={`${fieldClassName}${nameError ? ' border-red-700 focus:border-red-500' : ''}`}
+                onChange={(event) => handleNameChange(event.target.value)}
                 value={draft.name}
               />
+              {nameError && (
+                <span className="block text-xs text-red-300">{nameError}</span>
+              )}
+            </label>
+            <label className="block space-y-1 text-xs text-neutral-400">
+              Label
+              <input
+                className={`${fieldClassName}${labelError ? ' border-red-700 focus:border-red-500' : ''}`}
+                onChange={(event) => handleLabelChange(event.target.value)}
+                value={draft.label}
+              />
+              {labelError && (
+                <span className="block text-xs text-red-300">{labelError}</span>
+              )}
             </label>
             <label className="block space-y-1 text-xs text-neutral-400">
               Описание
@@ -94,11 +144,11 @@ export default function AssociationEditor({
               <legend className="mb-2 text-xs text-neutral-400">Элементы</legend>
               <div className="max-h-44 overflow-y-auto rounded border border-neutral-800 p-2">
                 {elements.length ? elements.map((element) => (
-                  <label className="flex items-center gap-2 rounded px-1 py-1.5 text-sm hover:bg-neutral-800" key={element.id}>
+                  <label className="flex items-center gap-2 rounded px-1 py-1.5 text-sm hover:bg-neutral-800" key={element.label}>
                     <input
-                      checked={draft.elementsAll || draft.elementIds.includes(element.id)}
+                      checked={draft.elementsAll || draft.elementLabels.includes(element.label)}
                       disabled={draft.elementsAll}
-                      onChange={(event) => setElementSelected(element.id, event.target.checked)}
+                      onChange={(event) => setElementSelected(element.label, event.target.checked)}
                       type="checkbox"
                     />
                     {element.name}
@@ -118,7 +168,7 @@ export default function AssociationEditor({
             </Dialog.Close>
             <button
               className="rounded border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-sm text-neutral-100 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!draft.name.trim()}
+              disabled={!canSave}
               onClick={save}
               type="button"
             >

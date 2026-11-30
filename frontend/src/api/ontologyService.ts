@@ -8,6 +8,7 @@ import type {
   ListOntologiesResponse,
   UpdateOntologyResponse,
 } from '../../../backend/src/ontology/dto/responses.dto';
+import { DEFAULT_API_BASE_URL, normalizeBaseUrl, requestJson, sendRequest } from './httpClient';
 
 /**
  * Client contract mirroring the endpoints of `OntologyController`.
@@ -20,11 +21,6 @@ export interface OntologyService {
   delete(id: string): Promise<void>;
 }
 
-const DEFAULT_API_BASE_URL = (import.meta.env.VITE_API_URL || 'http://localhost:3000').replace(
-  /\/+$/,
-  '',
-);
-
 /**
  * HTTP implementation of {@link OntologyService} using the Fetch API.
  */
@@ -32,11 +28,11 @@ export class HttpOntologyService implements OntologyService {
   private readonly resourceUrl: string;
 
   constructor(baseUrl: string = DEFAULT_API_BASE_URL) {
-    this.resourceUrl = `${baseUrl.replace(/\/+$/, '')}/ontology`;
+    this.resourceUrl = `${normalizeBaseUrl(baseUrl)}/ontology`;
   }
 
   create(request: CreateOntologyRequest): Promise<CreateOntologyResponse> {
-    return this.requestJson<CreateOntologyResponse>('', {
+    return requestJson<CreateOntologyResponse>(this.resourceUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -44,19 +40,19 @@ export class HttpOntologyService implements OntologyService {
   }
 
   findAll(): Promise<ListOntologiesResponse> {
-    return this.requestJson<ListOntologiesResponse>('', {
+    return requestJson<ListOntologiesResponse>(this.resourceUrl, {
       method: 'GET',
     });
   }
 
   find(id: string): Promise<GetOntologyResponse> {
-    return this.requestJson<GetOntologyResponse>(`/${encodeURIComponent(id)}`, {
+    return requestJson<GetOntologyResponse>(`${this.resourceUrl}/${encodeURIComponent(id)}`, {
       method: 'GET',
     });
   }
 
   update(id: string, request: UpdateOntologyRequest): Promise<UpdateOntologyResponse> {
-    return this.requestJson<UpdateOntologyResponse>(`/${encodeURIComponent(id)}`, {
+    return requestJson<UpdateOntologyResponse>(`${this.resourceUrl}/${encodeURIComponent(id)}`, {
       method: 'PUT',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
@@ -64,27 +60,9 @@ export class HttpOntologyService implements OntologyService {
   }
 
   async delete(id: string): Promise<void> {
-    await this.send(`/${encodeURIComponent(id)}`, {
+    await sendRequest(`${this.resourceUrl}/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     });
-  }
-
-  private async requestJson<TResponse>(path: string, init?: RequestInit): Promise<TResponse> {
-    const response = await this.send(path, init);
-    return (await response.json()) as TResponse;
-  }
-
-  private async send(path: string, init?: RequestInit): Promise<Response> {
-    const response = await fetch(`${this.resourceUrl}${path}`, init);
-
-    if (!response.ok) {
-      const details = await response.text();
-      throw new Error(
-        `API request failed (${response.status} ${response.statusText})${details ? `: ${details}` : ''}`,
-      );
-    }
-
-    return response;
   }
 }
 

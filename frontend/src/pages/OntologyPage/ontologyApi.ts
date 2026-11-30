@@ -11,6 +11,8 @@ import type {
 } from '../../../../backend/src/ontology/dto/responses.dto';
 import { createEmptyDocument } from './mockData';
 import type {
+  ElementUpdateTarget,
+  OntologyAssociation,
   OntologyContext,
   OntologyDocument,
   OntologyElement,
@@ -36,6 +38,56 @@ export interface UpdateOntologyParams {
 
 type OntologyResponse = CreateOntologyResponse | GetOntologyResponse | UpdateOntologyResponse;
 
+type LegacyAssociation = Partial<OntologyAssociation> & { id?: string; elementIds?: string[] };
+type LegacyElement = Partial<OntologyElement> & { id?: string; associations?: LegacyAssociation[] };
+type LegacyRelation = Partial<OntologyRelation> & {
+  id?: string;
+  sourceElementId?: string;
+  targetElementId?: string;
+};
+type LegacyContext = Partial<OntologyContext> & { id?: string };
+
+function normalizeAssociation(association: LegacyAssociation): OntologyAssociation {
+  return {
+    label: association.label ?? association.id ?? '',
+    name: association.name ?? '',
+    summary: association.summary ?? '',
+    elementLabels: association.elementLabels ?? association.elementIds ?? [],
+    elementsAll: association.elementsAll ?? false,
+  };
+}
+
+function normalizeElement(element: LegacyElement): OntologyElement {
+  return {
+    label: element.label ?? element.id ?? '',
+    name: element.name ?? '',
+    summary: element.summary ?? '',
+    meta: {
+      color: element.meta?.color ?? '#525252',
+      position: element.meta?.position ?? { x: 80, y: 80 },
+    },
+    associations: (element.associations ?? []).map(normalizeAssociation),
+  };
+}
+
+function normalizeRelation(relation: LegacyRelation): OntologyRelation {
+  return {
+    label: relation.label ?? relation.id ?? '',
+    name: relation.name ?? '',
+    summary: relation.summary ?? '',
+    sourceElementLabel: relation.sourceElementLabel ?? relation.sourceElementId ?? '',
+    targetElementLabel: relation.targetElementLabel ?? relation.targetElementId ?? '',
+  };
+}
+
+function normalizeContext(context: LegacyContext): OntologyContext {
+  return {
+    label: context.label ?? context.id ?? '',
+    name: context.name ?? '',
+    summary: context.summary ?? '',
+  };
+}
+
 /**
  * Maps a backend summary or full ontology DTO to the sidebar list item shape.
  */
@@ -49,13 +101,13 @@ export function toOntologyListItem(
 }
 
 /**
- * Normalizes a backend document payload so all expected collections are present.
+ * Normalizes a backend document payload so all expected collections use `label` fields.
  */
 export function toOntologyDocument(document?: Partial<OntologyDocument> | null): OntologyDocument {
   return {
-    elements: document?.elements ?? [],
-    relations: document?.relations ?? [],
-    contexts: document?.contexts ?? [],
+    elements: (document?.elements ?? []).map((element) => normalizeElement(element)),
+    relations: (document?.relations ?? []).map((relation) => normalizeRelation(relation)),
+    contexts: (document?.contexts ?? []).map((context) => normalizeContext(context)),
   };
 }
 
@@ -117,8 +169,8 @@ export function applyOntologyContexts(
 export function buildNewOntologyElement(existingElements: OntologyElement[]): OntologyElement {
   const offset = (existingElements.length % 6) * 40;
   return {
-    id: crypto.randomUUID(),
-    name: 'Новый элемент',
+    label: '',
+    name: '',
     summary: '',
     meta: {
       color: '#525252',
@@ -132,15 +184,15 @@ export function buildNewOntologyElement(existingElements: OntologyElement[]): On
  * Builds a new graph relation (`OntologyRelation`) connecting two elements.
  */
 export function buildNewOntologyRelation(
-  sourceElementId: string,
-  targetElementId: string,
+  sourceElementLabel: string,
+  targetElementLabel: string,
 ): OntologyRelation {
   return {
-    id: crypto.randomUUID(),
-    name: 'Новая связь',
+    label: '',
+    name: '',
     summary: '',
-    sourceElementId,
-    targetElementId,
+    sourceElementLabel,
+    targetElementLabel,
   };
 }
 
@@ -151,18 +203,27 @@ export function buildNewOntologyRelation(
 export function applyElementUpdate(
   document: OntologyDocument,
   item: OntologyElement | OntologyRelation,
-  previousId: string,
+  target: ElementUpdateTarget,
 ): OntologyDocument {
-  if (!('meta' in item)) {
+  if (target.kind === 'edge') {
+    if ('meta' in item) {
+      return document;
+    }
+
     return {
       ...document,
-      relations: document.relations.map((relation) => (relation.id === previousId ? item : relation)),
+      relations: document.relations.map((relation, index) => (index === target.index ? item : relation)),
     };
   }
 
-  const renamed = item.id !== previousId;
+  if (!('meta' in item)) {
+    return document;
+  }
+
+  const { previousLabel } = target;
+  const renamed = item.label !== previousLabel;
   const elements = document.elements.map((element) => {
-    const nextElement = element.id === previousId ? item : element;
+    const nextElement = element.label === previousLabel ? item : element;
     if (!renamed) {
       return nextElement;
     }
@@ -171,7 +232,7 @@ export function applyElementUpdate(
       ...nextElement,
       associations: nextElement.associations.map((association) => ({
         ...association,
-        elementIds: association.elementIds.map((id) => (id === previousId ? item.id : id)),
+        elementLabels: association.elementLabels.map((label) => (label === previousLabel ? item.label : label)),
       })),
     };
   });
@@ -179,8 +240,10 @@ export function applyElementUpdate(
   const relations = renamed
     ? document.relations.map((relation) => ({
         ...relation,
-        sourceElementId: relation.sourceElementId === previousId ? item.id : relation.sourceElementId,
-        targetElementId: relation.targetElementId === previousId ? item.id : relation.targetElementId,
+        sourceElementLabel:
+          relation.sourceElementLabel === previousLabel ? item.label : relation.sourceElementLabel,
+        targetElementLabel:
+          relation.targetElementLabel === previousLabel ? item.label : relation.targetElementLabel,
       }))
     : document.relations;
 
@@ -194,48 +257,49 @@ export function applyElementUpdate(
 /**
  * Removes a vertex from the document along with any relations and association references pointing to it.
  */
-export function removeElement(document: OntologyDocument, elementId: string): OntologyDocument {
+export function removeElement(document: OntologyDocument, elementLabel: string): OntologyDocument {
   return {
     ...document,
     elements: document.elements
-      .filter((element) => element.id !== elementId)
+      .filter((element) => element.label !== elementLabel)
       .map((element) => ({
         ...element,
         associations: element.associations.map((association) => ({
           ...association,
-          elementIds: association.elementIds.filter((id) => id !== elementId),
+          elementLabels: association.elementLabels.filter((label) => label !== elementLabel),
         })),
       })),
     relations: document.relations.filter(
-      (relation) => relation.sourceElementId !== elementId && relation.targetElementId !== elementId,
+      (relation) =>
+        relation.sourceElementLabel !== elementLabel && relation.targetElementLabel !== elementLabel,
     ),
   };
 }
 
 /**
- * Updates `sourceElementId` and `targetElementId` for a reconnected relation.
+ * Updates `sourceElementLabel` and `targetElementLabel` for a reconnected relation.
  */
 export function reconnectRelation(
   document: OntologyDocument,
-  relationId: string,
-  sourceElementId: string,
-  targetElementId: string,
+  relationIndex: number,
+  sourceElementLabel: string,
+  targetElementLabel: string,
 ): OntologyDocument {
   return {
     ...document,
-    relations: document.relations.map((relation) => (relation.id === relationId
-      ? { ...relation, sourceElementId, targetElementId }
+    relations: document.relations.map((relation, index) => (index === relationIndex
+      ? { ...relation, sourceElementLabel, targetElementLabel }
       : relation)),
   };
 }
 
 /**
- * Removes a relation (`OntologyRelation`) from the document by ID.
+ * Removes a relation (`OntologyRelation`) from the document by index.
  */
-export function removeRelation(document: OntologyDocument, relationId: string): OntologyDocument {
+export function removeRelation(document: OntologyDocument, relationIndex: number): OntologyDocument {
   return {
     ...document,
-    relations: document.relations.filter((relation) => relation.id !== relationId),
+    relations: document.relations.filter((_, index) => index !== relationIndex),
   };
 }
 

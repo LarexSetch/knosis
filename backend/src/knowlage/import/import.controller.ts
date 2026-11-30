@@ -1,8 +1,12 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
   NotFoundException,
+  Param,
   Post,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
@@ -10,16 +14,22 @@ import { randomUUID } from 'node:crypto';
 import { Repository } from 'typeorm';
 import { KnowledgeEntity } from '../knowledge.entity';
 import { OntologyEntity } from '../../ontology/ontology.entity';
-import type { CreateKnowledgeImportRequest } from './dto/request.dto';
+import type {
+  CreateKnowledgeImportRequest,
+  DeleteKnowledgeImportRequest,
+  GetKnowledgeImportRequest,
+  ListKnowledgeImportsRequest,
+} from './dto/request.dto';
 import type {
   CreateKnowledgeImportResponse,
+  GetKnowledgeImportResponse,
   KnowledgeImportRelation,
   KnowledgeImportSummaryItem,
   ListKnowledgeImportsResponse,
 } from './dto/response.dto';
 import { ImportStatus, KnowledgeImportEntity } from './import.entity';
 
-@Controller(['knowledge/import', 'knowlage/import'])
+@Controller(['knowledge/:knowledgeId/import', 'knowlage/:knowledgeId/import'])
 export class ImportController {
   constructor(
     @InjectRepository(KnowledgeImportEntity)
@@ -32,6 +42,7 @@ export class ImportController {
 
   @Post()
   async create(
+    @Param() params: ListKnowledgeImportsRequest,
     @Body() request: CreateKnowledgeImportRequest,
   ): Promise<CreateKnowledgeImportResponse> {
     const ontology = await this.ontologyRepository.findOne({
@@ -42,10 +53,10 @@ export class ImportController {
     }
 
     const knowledge = await this.knowledgeRepository.findOne({
-      where: { id: request.knowledgeId },
+      where: { id: params.knowledgeId },
     });
     if (!knowledge) {
-      throw new NotFoundException(`Knowledge "${request.knowledgeId}" was not found`);
+      throw new NotFoundException(`Knowledge "${params.knowledgeId}" was not found`);
     }
 
     const entity = this.importRepository.create({
@@ -58,12 +69,15 @@ export class ImportController {
     });
     const saved = await this.importRepository.save(entity);
 
-    return this.toCreateResponse(saved, ontology, knowledge);
+    return this.toDetailResponse(saved, ontology, knowledge);
   }
 
   @Get()
-  async findAll(): Promise<ListKnowledgeImportsResponse> {
+  async findAll(
+    @Param() params: ListKnowledgeImportsRequest,
+  ): Promise<ListKnowledgeImportsResponse> {
     const entities = await this.importRepository.find({
+      where: { knowledge: { id: params.knowledgeId } },
       relations: { ontology: true, knowledge: true },
       order: { updated_at: 'DESC' },
     });
@@ -80,7 +94,39 @@ export class ImportController {
     return { items, total: items.length };
   }
 
-  private toCreateResponse(
+  @Get(':id')
+  async findById(
+    @Param() params: GetKnowledgeImportRequest,
+  ): Promise<GetKnowledgeImportResponse> {
+    const entity = await this.importRepository.findOne({
+      where: { id: params.id, knowledge: { id: params.knowledgeId } },
+      relations: { ontology: true, knowledge: true },
+    });
+    if (!entity) {
+      throw new NotFoundException(
+        `Import "${params.id}" for knowledge "${params.knowledgeId}" was not found`,
+      );
+    }
+
+    return this.toDetailResponse(entity, entity.ontology, entity.knowledge);
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async delete(@Param() params: DeleteKnowledgeImportRequest): Promise<void> {
+    const entity = await this.importRepository.findOne({
+      where: { id: params.id, knowledge: { id: params.knowledgeId } },
+    });
+    if (!entity) {
+      throw new NotFoundException(
+        `Import "${params.id}" for knowledge "${params.knowledgeId}" was not found`,
+      );
+    }
+
+    await this.importRepository.delete(entity.id);
+  }
+
+  private toDetailResponse(
     entity: KnowledgeImportEntity,
     ontology: OntologyEntity,
     knowledge: KnowledgeEntity,

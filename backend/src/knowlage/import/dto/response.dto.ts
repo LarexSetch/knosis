@@ -16,6 +16,17 @@ export interface CreateKnowledgeImportResponse {
   updatedAt: string;
 }
 
+export interface GetKnowledgeImportResponse {
+  id: string;
+  name: string;
+  document: string;
+  status: ImportStatus;
+  ontology: KnowledgeImportRelation;
+  knowledge: KnowledgeImportRelation;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface KnowledgeImportSummaryItem {
   id: string;
   name: string;
