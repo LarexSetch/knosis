@@ -13,7 +13,7 @@ import { OntologyEntity } from '../ontology/ontology.entity';
 /**
  * TypeORM entity representing a row in the `knowledge` table.
  */
-@Entity('knowledge')
+@Entity({ name: 'knowledge', schema: 'public' })
 export class KnowledgeEntity {
   @PrimaryColumn({ type: 'varchar', length: 255 })
   id!: string;

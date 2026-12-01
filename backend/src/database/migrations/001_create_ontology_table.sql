@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS ontology (
+CREATE TABLE IF NOT EXISTS public.ontology (
     id VARCHAR(255) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     data JSONB NOT NULL,
@@ -6,4 +6,4 @@ CREATE TABLE IF NOT EXISTS ontology (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_ontology_name ON ontology(name);
+CREATE INDEX IF NOT EXISTS idx_ontology_name ON public.ontology(name);

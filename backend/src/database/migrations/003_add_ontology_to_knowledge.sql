@@ -1,3 +1,3 @@
-ALTER TABLE knowledge
+ALTER TABLE public.knowledge
     ADD COLUMN IF NOT EXISTS ontology_id VARCHAR(255)
-    REFERENCES ontology(id);
+    REFERENCES public.ontology(id);

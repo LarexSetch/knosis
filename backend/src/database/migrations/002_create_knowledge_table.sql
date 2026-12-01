@@ -1,4 +1,4 @@
-CREATE TABLE IF NOT EXISTS knowledge (
+CREATE TABLE IF NOT EXISTS public.knowledge (
     id VARCHAR(255) PRIMARY KEY,
     name VARCHAR(255) NOT NULL,
     summary TEXT NOT NULL DEFAULT '',
@@ -6,4 +6,4 @@ CREATE TABLE IF NOT EXISTS knowledge (
     updated_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
-CREATE INDEX IF NOT EXISTS idx_knowledge_name ON knowledge(name);
+CREATE INDEX IF NOT EXISTS idx_knowledge_name ON public.knowledge(name);

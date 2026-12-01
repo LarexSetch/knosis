@@ -5,14 +5,13 @@ import {
   Get,
   HttpCode,
   HttpStatus,
-  Inject,
   NotFoundException,
   Param,
   Post,
   Put,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { DataSource, Repository } from 'typeorm';
 import { randomUUID } from 'node:crypto';
 import { OntologyEntity } from '../ontology/ontology.entity';
 import type {
@@ -30,7 +29,7 @@ import type {
 } from './dto/responses.dto';
 import type { KnowledgeGraph } from './dto/graph.dto';
 import { KnowledgeEntity } from './knowledge.entity';
-import { GRAPH_SERVICE_TOKEN, type GraphService } from './knowlage.service';
+import { KnowledgeService } from './knowlage.service';
 
 @Controller(['knowledge', 'knowlage'])
 export class KnowledgeController {
@@ -39,18 +38,24 @@ export class KnowledgeController {
     private readonly knowledgeRepository: Repository<KnowledgeEntity>,
     @InjectRepository(OntologyEntity)
     private readonly ontologyRepository: Repository<OntologyEntity>,
+    private readonly dataSource: DataSource,
+    private readonly knowledgeService: KnowledgeService,
   ) {}
 
   @Post()
   async create(
     @Body() request: CreateKnowledgeRequest,
   ): Promise<CreateKnowledgeResponse> {
-    const entity = this.knowledgeRepository.create({
-      id: randomUUID(),
-      name: request.name,
-      summary: request.summary,
+    const saved = await this.dataSource.transaction(async (manager) => {
+      const entity = manager.create(KnowledgeEntity, {
+        id: randomUUID(),
+        name: request.name,
+        summary: request.summary,
+      });
+      const created = await manager.save(entity);
+      await this.knowledgeService.createGraph(created.id, manager);
+      return created;
     });
-    const saved = await this.knowledgeRepository.save(entity);
 
     return this.toCreateResponse(saved);
   }
@@ -133,10 +138,13 @@ export class KnowledgeController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   async delete(@Param() request: DeleteKnowledgeRequest): Promise<void> {
-    const result = await this.knowledgeRepository.delete(request.id);
-    if (!result.affected) {
-      throw new NotFoundException(`Knowledge "${request.id}" was not found`);
-    }
+    await this.dataSource.transaction(async (manager) => {
+      const result = await manager.delete(KnowledgeEntity, request.id);
+      if (!result.affected) {
+        throw new NotFoundException(`Knowledge "${request.id}" was not found`);
+      }
+      await this.knowledgeService.dropGraph(request.id, manager);
+    });
   }
 
   private toCreateResponse(entity: KnowledgeEntity): CreateKnowledgeResponse {

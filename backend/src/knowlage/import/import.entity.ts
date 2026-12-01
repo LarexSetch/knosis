@@ -11,7 +11,7 @@ import {
 import { OntologyEntity } from '../../ontology/ontology.entity';
 import { KnowledgeEntity } from '../knowledge.entity';
 
-@Entity('knowledge_import')
+@Entity({ name: 'knowledge_import', schema: 'public' })
 export class KnowledgeImportEntity {
   @PrimaryColumn({ type: 'varchar', length: 255 })
   id!: string;

@@ -13,6 +13,7 @@ import { MigrationService } from './migration.service';
       username: process.env.POSTGRES_USER ?? 'knosis',
       password: process.env.POSTGRES_PASSWORD ?? 'knosis_secret',
       database: process.env.POSTGRES_DB ?? 'knosis',
+      schema: 'public',
       autoLoadEntities: true,
       synchronize: false,
     }),

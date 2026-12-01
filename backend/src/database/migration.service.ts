@@ -22,7 +22,7 @@ export class MigrationService implements OnModuleInit {
 
     try {
       await client.query(`
-        CREATE TABLE IF NOT EXISTS _migrations (
+        CREATE TABLE IF NOT EXISTS public._migrations (
           id SERIAL PRIMARY KEY,
           name VARCHAR(255) NOT NULL UNIQUE,
           applied_at TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP
@@ -30,7 +30,7 @@ export class MigrationService implements OnModuleInit {
       `);
 
       const appliedResult = await client.query<{ name: string }>(
-        'SELECT name FROM _migrations ORDER BY id ASC;',
+        'SELECT name FROM public._migrations ORDER BY id ASC;',
       );
       const appliedSet = new Set(appliedResult.rows.map((r) => r.name));
 
@@ -57,7 +57,7 @@ export class MigrationService implements OnModuleInit {
         await client.query('BEGIN');
         try {
           await client.query(sql);
-          await client.query('INSERT INTO _migrations (name) VALUES ($1);', [file]);
+          await client.query('INSERT INTO public._migrations (name) VALUES ($1);', [file]);
           await client.query('COMMIT');
           appliedNow.push(file);
           this.logger.log(`Migration applied successfully: ${file}`);
