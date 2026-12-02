@@ -73,8 +73,7 @@ export default function ImportDetails({
 
   const status = getImportStatusDisplay(item.status);
   const StatusIcon = status.icon;
-  const normalizedStatus = normalizeImportStatus(item.status);
-  const canStart = normalizedStatus === 'pending' || normalizedStatus === 'failed';
+  const canStart = normalizeImportStatus(item.status) === 'pending';
 
   return (
     <section

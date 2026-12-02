@@ -4,10 +4,6 @@ export interface CreateKnowledgeImportRequest {
   ontologyId: string;
 }
 
-export interface StartKnowledgeImportRequest {
-  autoApprove?: boolean;
-}
-
 export interface ListKnowledgeImportsRequest {
   knowledgeId: string;
 }

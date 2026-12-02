@@ -90,21 +90,15 @@ export class KnowledgeController {
 
   @Get(':id/graph')
   async getGraph(@Param() request: GetKnowledgeRequest): Promise<KnowledgeGraph> {
-    const entity = await this.knowledgeRepository.findOne({
-      where: { id: request.id },
-      relations: { ontology: true },
-    });
-    if (!entity) {
-      throw new NotFoundException(`Knowledge "${request.id}" was not found`);
-    }
-
-    const graph = await this.knowledgeService.load(entity.id);
     return {
-      ...graph,
-      id: entity.id,
-      ontologyId: entity.ontology?.id ?? '',
-      name: entity.name,
-      summary: entity.summary,
+       id: '',
+        ontologyId: '',
+        name: '',
+        summary: '',
+        nodes: [],
+        relations: [],
+        contexts: [],
+        contextRelations: [],
     };
   }
 
@@ -120,14 +114,6 @@ export class KnowledgeController {
       );
     }
 
-    const entity = await this.knowledgeRepository.findOne({
-      where: { id: request.id },
-    });
-    if (!entity) {
-      throw new NotFoundException(`Knowledge "${request.id}" was not found`);
-    }
-
-    await this.knowledgeService.save(graph);
   }
 
   @Put(':id')

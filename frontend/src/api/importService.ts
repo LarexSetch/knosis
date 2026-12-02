@@ -1,7 +1,4 @@
-import type {
-  CreateKnowledgeImportRequest,
-  StartKnowledgeImportRequest,
-} from '../../../backend/src/knowlage/import/dto/request.dto';
+import type { CreateKnowledgeImportRequest } from '../../../backend/src/knowlage/import/dto/request.dto';
 import type {
   CreateKnowledgeImportResponse,
   GetKnowledgeImportResponse,
@@ -19,12 +16,6 @@ export interface ImportService {
     knowledgeId: string,
     request: CreateKnowledgeImportRequest,
   ): Promise<CreateKnowledgeImportResponse>;
-  start(
-    knowledgeId: string,
-    id: string,
-    request?: StartKnowledgeImportRequest,
-  ): Promise<GetKnowledgeImportResponse>;
-  approve(knowledgeId: string, id: string): Promise<GetKnowledgeImportResponse>;
   delete(knowledgeId: string, id: string): Promise<void>;
 }
 
@@ -62,30 +53,6 @@ export class HttpImportService implements ImportService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
     });
-  }
-
-  start(
-    knowledgeId: string,
-    id: string,
-    request: StartKnowledgeImportRequest = {},
-  ): Promise<GetKnowledgeImportResponse> {
-    return requestJson<GetKnowledgeImportResponse>(
-      `${this.buildResourceUrl(knowledgeId)}/${encodeURIComponent(id)}/start`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      },
-    );
-  }
-
-  approve(knowledgeId: string, id: string): Promise<GetKnowledgeImportResponse> {
-    return requestJson<GetKnowledgeImportResponse>(
-      `${this.buildResourceUrl(knowledgeId)}/${encodeURIComponent(id)}/approve`,
-      {
-        method: 'POST',
-      },
-    );
   }
 
   async delete(knowledgeId: string, id: string): Promise<void> {
