@@ -24,11 +24,6 @@ export interface ImportService {
     id: string,
     request?: StartKnowledgeImportRequest,
   ): Promise<GetKnowledgeImportResponse>;
-  resume(
-    knowledgeId: string,
-    id: string,
-    request?: StartKnowledgeImportRequest,
-  ): Promise<GetKnowledgeImportResponse>;
   approve(knowledgeId: string, id: string): Promise<GetKnowledgeImportResponse>;
   delete(knowledgeId: string, id: string): Promise<void>;
 }
@@ -76,21 +71,6 @@ export class HttpImportService implements ImportService {
   ): Promise<GetKnowledgeImportResponse> {
     return requestJson<GetKnowledgeImportResponse>(
       `${this.buildResourceUrl(knowledgeId)}/${encodeURIComponent(id)}/start`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(request),
-      },
-    );
-  }
-
-  resume(
-    knowledgeId: string,
-    id: string,
-    request: StartKnowledgeImportRequest = {},
-  ): Promise<GetKnowledgeImportResponse> {
-    return requestJson<GetKnowledgeImportResponse>(
-      `${this.buildResourceUrl(knowledgeId)}/${encodeURIComponent(id)}/resume`,
       {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },

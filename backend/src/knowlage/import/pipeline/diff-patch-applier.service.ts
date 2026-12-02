@@ -34,32 +34,27 @@ export class DiffPatchApplierService {
           nodeOp.sourceRef,
         );
 
+        const props = {
+          nodeId: nodeOp.nodeId,
+          ontologyId: patch.ontologyId,
+          elementLabel: nodeOp.elementLabel,
+          name: nodeOp.name,
+          summary: nodeOp.summary,
+          value: nodeOp.value,
+          searchKeywords: nodeOp.searchKeywords,
+          semanticTags: nodeOp.semanticTags,
+          sourceRefs: mergedSourceRefs,
+          meta: { position: { x: 0, y: 0 } },
+        };
+
         await this.knowledgeService.executeCypher(
           manager,
           graphName,
           `MERGE (n:${ageLabel} {nodeId: $nodeId})
-           SET n.ontologyId = $ontologyId,
-               n.elementLabel = $elementLabel,
-               n.name = $name,
-               n.summary = $summary,
-               n.value = $value,
-               n.searchKeywords = $searchKeywords,
-               n.semanticTags = $semanticTags,
-               n.sourceRefs = $sourceRefs,
-               n.meta = $meta
+           ON CREATE SET n = $props
+           ON MATCH SET n = $props
            RETURN n`,
-          {
-            nodeId: nodeOp.nodeId,
-            ontologyId: patch.ontologyId,
-            elementLabel: nodeOp.elementLabel,
-            name: nodeOp.name ?? '',
-            summary: nodeOp.summary ?? '',
-            value: nodeOp.value ?? '',
-            searchKeywords: nodeOp.searchKeywords ?? [],
-            semanticTags: nodeOp.semanticTags ?? [],
-            sourceRefs: mergedSourceRefs,
-            meta: { position: { x: 0, y: 0 } },
-          },
+          { nodeId: nodeOp.nodeId, props },
           ['v ag_catalog.agtype'],
         );
 
@@ -79,45 +74,49 @@ export class DiffPatchApplierService {
 
       for (const edgeOp of patch.edges) {
         const relLabel = toSafeAgeLabel(edgeOp.relationLabel, 'RELATED_TO');
+        const props = {
+          edgeId: edgeOp.edgeId,
+          ontologyId: patch.ontologyId,
+          relationLabel: edgeOp.relationLabel,
+          sourceId: edgeOp.sourceNodeId,
+          targetId: edgeOp.targetNodeId,
+          summary: edgeOp.summary,
+        };
 
         await this.knowledgeService.executeCypher(
           manager,
           graphName,
           `MATCH (s {nodeId: $sourceId}), (t {nodeId: $targetId})
            MERGE (s)-[r:${relLabel} {edgeId: $edgeId}]->(t)
-           SET r.ontologyId = $ontologyId,
-               r.relationLabel = $relationLabel,
-               r.sourceId = $sourceId,
-               r.targetId = $targetId,
-               r.summary = $summary
+           ON CREATE SET r = $props
+           ON MATCH SET r = $props
            RETURN r`,
           {
             sourceId: edgeOp.sourceNodeId,
             targetId: edgeOp.targetNodeId,
             edgeId: edgeOp.edgeId,
-            ontologyId: patch.ontologyId,
-            relationLabel: edgeOp.relationLabel,
-            summary: edgeOp.summary ?? '',
+            props,
           },
           ['e ag_catalog.agtype'],
         );
       }
 
       for (const ctxOp of patch.contexts) {
+        const ctxProps = {
+          contextId: ctxOp.contextId,
+          ontologyId: patch.ontologyId,
+          contextLabel: ctxOp.contextLabel,
+          summary: ctxOp.summary,
+        };
+
         await this.knowledgeService.executeCypher(
           manager,
           graphName,
           `MERGE (c:Context {contextId: $contextId})
-           SET c.ontologyId = $ontologyId,
-               c.contextLabel = $contextLabel,
-               c.summary = $summary
+           ON CREATE SET c = $props
+           ON MATCH SET c = $props
            RETURN c`,
-          {
-            contextId: ctxOp.contextId,
-            ontologyId: patch.ontologyId,
-            contextLabel: ctxOp.contextLabel,
-            summary: ctxOp.summary ?? '',
-          },
+          { contextId: ctxOp.contextId, props: ctxProps },
           ['c ag_catalog.agtype'],
         );
 
@@ -128,15 +127,19 @@ export class DiffPatchApplierService {
             graphName,
             `MATCH (c:Context {contextId: $contextId}), (n {nodeId: $nodeId})
              MERGE (c)-[r:HAS_CONTEXT {relId: $relId}]->(n)
-             SET r.name = $name,
-                 r.sourceId = $contextId,
-                 r.targetId = $nodeId
+             ON CREATE SET r = $props
+             ON MATCH SET r = $props
              RETURN r`,
             {
               contextId: ctxOp.contextId,
               nodeId,
               relId,
-              name: ctxOp.contextLabel,
+              props: {
+                relId,
+                name: ctxOp.contextLabel,
+                sourceId: ctxOp.contextId,
+                targetId: nodeId,
+              },
             },
             ['r ag_catalog.agtype'],
           );

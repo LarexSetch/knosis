@@ -13,7 +13,6 @@ import { KnowledgeEntity } from '../knowledge.entity';
 import { ImportStatus } from './pipeline/pipeline.types';
 import type {
   GraphDiffPatch,
-  ImportCheckpoint,
   ImportProgress,
   ImportResultSummary,
 } from './pipeline/pipeline.types';
@@ -43,9 +42,6 @@ export class KnowledgeImportEntity {
 
   @Column({ type: 'jsonb', nullable: true })
   result_summary!: ImportResultSummary | null;
-
-  @Column({ type: 'jsonb', nullable: true })
-  checkpoint!: ImportCheckpoint | null;
 
   @Column({ type: 'text', nullable: true })
   error_message!: string | null;

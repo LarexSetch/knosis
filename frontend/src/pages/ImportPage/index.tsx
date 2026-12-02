@@ -351,21 +351,6 @@ export default function ImportPage() {
     }
   }
 
-  async function handleResumeImport(knowledgeId: string, id: string) {
-    try {
-      const updated = await importService.resume(knowledgeId, id, { autoApprove: true });
-      if (!isMountedRef.current) {
-        return;
-      }
-      applyUpdatedImport(updated);
-      setErrorMessage(null);
-    } catch (error) {
-      if (isMountedRef.current) {
-        setErrorMessage(formatErrorMessage(error, 'Не удалось продолжить импорт'));
-      }
-    }
-  }
-
   async function handleApproveImport(knowledgeId: string, id: string) {
     setIsApprovingImport(true);
     try {
@@ -427,14 +412,12 @@ export default function ImportPage() {
           item={selectedImport}
           onCreateKnowledge={() => setIsCreateKnowledgeOpen(true)}
           onDelete={(knowledgeId, id) => void handleDeleteImport(knowledgeId, id)}
-          onResume={(knowledgeId, id) => void handleResumeImport(knowledgeId, id)}
           onStart={(knowledgeId, id) => void handleStartImport(knowledgeId, id)}
         />
         <ImportResult
           isApproving={isApprovingImport}
           item={selectedImport}
           onApprove={(knowledgeId, id) => void handleApproveImport(knowledgeId, id)}
-          onResume={(knowledgeId, id) => void handleResumeImport(knowledgeId, id)}
         />
       </div>
 

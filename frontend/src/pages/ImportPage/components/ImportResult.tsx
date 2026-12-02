@@ -1,4 +1,4 @@
-import { AlertTriangle, Check, Loader2, RotateCcw } from 'lucide-react';
+import { AlertTriangle, Check, Loader2 } from 'lucide-react';
 import { normalizeImportStatus } from '../status';
 import type { ImportDetailsData } from '../types';
 
@@ -6,14 +6,12 @@ type ImportResultProps = {
   item: ImportDetailsData | undefined;
   isApproving?: boolean;
   onApprove?: (knowledgeId: string, id: string) => void;
-  onResume?: (knowledgeId: string, id: string) => void;
 };
 
 export default function ImportResult({
   item,
   isApproving = false,
   onApprove,
-  onResume,
 }: ImportResultProps) {
   if (!item) {
     return (
@@ -51,21 +49,9 @@ export default function ImportResult({
       </div>
 
       {status === 'failed' && item.errorMessage && (
-        <div className="mb-4 flex items-start justify-between gap-3 rounded border border-red-900 bg-red-950/50 p-3 text-xs text-red-200">
-          <div className="min-w-0">
-            <p className="font-medium">Ошибка выполнения пайплайна</p>
-            <p className="mt-1 text-red-300">{item.errorMessage}</p>
-          </div>
-          {onResume && (
-            <button
-              className="inline-flex shrink-0 items-center gap-1.5 rounded border border-red-700 bg-red-900/50 px-2.5 py-1 text-xs font-medium text-red-100 hover:bg-red-800/60"
-              onClick={() => onResume(item.knowledge.id, item.id)}
-              type="button"
-            >
-              <RotateCcw aria-hidden="true" size={12} />
-              Продолжить
-            </button>
-          )}
+        <div className="mb-4 rounded border border-red-900 bg-red-950/50 p-3 text-xs text-red-200">
+          <p className="font-medium">Ошибка выполнения пайплайна</p>
+          <p className="mt-1 text-red-300">{item.errorMessage}</p>
         </div>
       )}
 

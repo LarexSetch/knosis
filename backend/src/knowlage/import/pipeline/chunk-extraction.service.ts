@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import type { Document as OntologyDocument } from '../../../ontology/dto/ontology.dto';
-import { LlmClientService, type LlmJsonCallOptions } from './llm-client.service';
+import { LlmClientService } from './llm-client.service';
 import type { DocumentChunk, ExtractedChunkData } from './pipeline.types';
 
 interface RawExtractionResponse {
@@ -38,7 +38,6 @@ export class ChunkExtractionService {
   async extractFromChunk(
     chunk: DocumentChunk,
     ontology: OntologyDocument,
-    options?: LlmJsonCallOptions,
   ): Promise<ExtractedChunkData> {
     const systemPrompt = this.buildSystemPrompt(ontology);
     const userPrompt = this.buildUserPrompt(chunk);
@@ -46,7 +45,6 @@ export class ChunkExtractionService {
     const raw = await this.llmClient.completeJson<RawExtractionResponse>(
       systemPrompt,
       userPrompt,
-      options,
     );
 
     return this.sanitizeExtraction(raw);
@@ -115,7 +113,7 @@ export class ChunkExtractionService {
       'Правила:',
       '1. Используй только реально присутствующие в тексте факты, ничего не выдумывай.',
       '2. Для search_keywords приводи слова к именительному падежу, единственному числу и нижнему регистру.',
-      '3. Возвращай только валидный, компактный JSON без пояснений, комментариев, висячих запятых и лишних отступов; экранируй все внутренние кавычки.',
+      '3. Возвращай только валидный JSON без пояснений.',
     ].join('\n');
   }
 

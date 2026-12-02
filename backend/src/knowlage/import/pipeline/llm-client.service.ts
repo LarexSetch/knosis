@@ -8,13 +8,11 @@ export interface LlmConfig {
   maxTokens: number;
   temperature: number;
   concurrency: number;
-  repairAttempts: number;
 }
 
 export interface LlmJsonCallOptions {
   temperature?: number;
   maxTokens?: number;
-  repairAttempts?: number;
 }
 
 export type LlmChatFn = (
@@ -23,123 +21,9 @@ export type LlmChatFn = (
   options?: { temperature?: number; maxTokens?: number; useJsonMode?: boolean },
 ) => Promise<string>;
 
-function stripTrailingCommas(input: string): string {
-  let result = '';
-  let inString = false;
-  let escaped = false;
-
-  for (let i = 0; i < input.length; i += 1) {
-    const ch = input[i];
-
-    if (inString) {
-      result += ch;
-      if (escaped) {
-        escaped = false;
-      } else if (ch === '\\') {
-        escaped = true;
-      } else if (ch === '"') {
-        inString = false;
-      }
-      continue;
-    }
-
-    if (ch === '"') {
-      inString = true;
-      result += ch;
-      continue;
-    }
-
-    if (ch === ',') {
-      let j = i + 1;
-      while (j < input.length && /\s/.test(input[j])) {
-        j += 1;
-      }
-      if (j < input.length && (input[j] === '}' || input[j] === ']')) {
-        continue;
-      }
-    }
-
-    result += ch;
-  }
-
-  return result;
-}
-
-export function extractJsonCandidate(raw: string): string {
-  const withoutThinking = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
-  const fencedMatch = /```(?:json)?\s*([\s\S]*?)```/i.exec(withoutThinking);
-  const candidate = (fencedMatch ? fencedMatch[1] : withoutThinking).trim();
-
-  const firstBrace = candidate.indexOf('{');
-  const lastBrace = candidate.lastIndexOf('}');
-  if (firstBrace >= 0 && lastBrace > firstBrace) {
-    return candidate.slice(firstBrace, lastBrace + 1);
-  }
-  return candidate;
-}
-
-export function formatJsonErrorContext(candidate: string, error: Error): string {
-  if (!candidate) {
-    return '';
-  }
-
-  const lineColMatch = /\(line (\d+) column (\d+)\)/i.exec(error.message);
-  const posMatch = /\bposition (\d+)\b/i.exec(error.message);
-
-  let targetLine: number | null = null;
-  let targetColumn: number | null = null;
-
-  if (lineColMatch) {
-    targetLine = Number(lineColMatch[1]);
-    targetColumn = Number(lineColMatch[2]);
-  } else if (posMatch) {
-    const pos = Math.max(0, Math.min(candidate.length, Number(posMatch[1])));
-    const prefix = candidate.slice(0, pos);
-    const prefixLines = prefix.split('\n');
-    targetLine = prefixLines.length;
-    targetColumn = prefixLines[prefixLines.length - 1].length + 1;
-  }
-
-  if (!targetLine || !Number.isFinite(targetLine)) {
-    return candidate.length > 400 ? `...${candidate.slice(-400)}` : candidate;
-  }
-
-  const lines = candidate.split('\n');
-  const startIdx = Math.max(0, targetLine - 5);
-  const endIdx = Math.min(lines.length, targetLine + 4);
-  const snippet: string[] = [];
-
-  for (let i = startIdx; i < endIdx; i += 1) {
-    const lineNum = i + 1;
-    const prefix = lineNum === targetLine ? `>> ${lineNum}` : `   ${lineNum}`;
-    const rawLine = lines[i];
-
-    if (lineNum === targetLine && targetColumn && rawLine.length > 260) {
-      const colIdx = Math.max(0, Math.min(rawLine.length, targetColumn - 1));
-      const winStart = Math.max(0, colIdx - 120);
-      const winEnd = Math.min(rawLine.length, colIdx + 120);
-      const leftEllipsis = winStart > 0 ? '...' : '';
-      const rightEllipsis = winEnd < rawLine.length ? '...' : '';
-      const excerpt = `${leftEllipsis}${rawLine.slice(winStart, winEnd)}${rightEllipsis}`;
-      const caretOffset = prefix.length + 2 + leftEllipsis.length + (colIdx - winStart);
-      snippet.push(`${prefix}: ${excerpt}`);
-      snippet.push(`${' '.repeat(caretOffset)}^`);
-    } else {
-      const lineText = rawLine.length > 260 ? `${rawLine.slice(0, 260)}...` : rawLine;
-      snippet.push(`${prefix}: ${lineText}`);
-      if (lineNum === targetLine && targetColumn && targetColumn <= 260) {
-        const pad = ' '.repeat(prefix.length + 2 + Math.max(0, targetColumn - 1));
-        snippet.push(`${pad}^`);
-      }
-    }
-  }
-
-  return snippet.join('\n');
-}
-
 /**
  * Extracts and parses a JSON object from an LLM text response,
- * handling markdown code fences, surrounding prose, and trailing commas.
+ * handling markdown code fences and surrounding prose.
  */
 export function parseLlmJson<T = unknown>(raw: string): T {
   const withoutThinking = raw.replace(/<think>[\s\S]*?<\/think>/gi, '').trim();
@@ -152,31 +36,8 @@ export function parseLlmJson<T = unknown>(raw: string): T {
     const firstBrace = candidate.indexOf('{');
     const lastBrace = candidate.lastIndexOf('}');
     if (firstBrace >= 0 && lastBrace > firstBrace) {
-      const sliced = candidate.slice(firstBrace, lastBrace + 1);
-      try {
-        return JSON.parse(sliced) as T;
-      } catch (sliceError) {
-        const withoutTrailingCommas = stripTrailingCommas(sliced);
-        if (withoutTrailingCommas !== sliced) {
-          try {
-            return JSON.parse(withoutTrailingCommas) as T;
-          } catch {
-            // Preserve the original JSON.parse error offsets for repair context
-          }
-        }
-        throw sliceError;
-      }
+      return JSON.parse(candidate.slice(firstBrace, lastBrace + 1)) as T;
     }
-
-    const withoutTrailingCommas = stripTrailingCommas(candidate);
-    if (withoutTrailingCommas !== candidate) {
-      try {
-        return JSON.parse(withoutTrailingCommas) as T;
-      } catch {
-        // Fall through to generic parse error
-      }
-    }
-
     throw new Error('Failed to parse valid JSON from LLM response');
   }
 }
@@ -194,7 +55,6 @@ export class LlmClientService {
   private chatOverride?: LlmChatFn;
 
   constructor() {
-    const rawRepairAttempts = Number(process.env.LLM_JSON_REPAIR_ATTEMPTS ?? 3);
     this.config = {
       baseUrl: (process.env.LLM_BASE_URL ?? 'http://localhost:11434/v1').replace(/\/+$/, ''),
       model: process.env.LLM_MODEL ?? 'qwen2.5:14b-instruct',
@@ -203,9 +63,6 @@ export class LlmClientService {
       maxTokens: Number(process.env.LLM_MAX_TOKENS ?? 2048),
       temperature: Number(process.env.LLM_TEMPERATURE ?? 0.1),
       concurrency: Math.max(1, Number(process.env.LLM_CONCURRENCY ?? 1)),
-      repairAttempts: Number.isFinite(rawRepairAttempts)
-        ? Math.max(0, Math.floor(rawRepairAttempts))
-        : 3,
     };
   }
 
@@ -222,71 +79,24 @@ export class LlmClientService {
     options: LlmJsonCallOptions = {},
   ): Promise<T> {
     return this.withPermit(async () => {
-      const repairAttempts = Math.max(
-        0,
-        options.repairAttempts ?? this.config.repairAttempts,
-      );
-      const baseMaxTokens = options.maxTokens ?? this.config.maxTokens;
-      const repairMaxTokens = Math.max(baseMaxTokens, 4096);
-
-      let currentRaw = await this.invokeChat(systemPrompt, userPrompt, {
+      const raw = await this.invokeChat(systemPrompt, userPrompt, {
         ...options,
-        maxTokens: baseMaxTokens,
         useJsonMode: true,
       });
 
-      let lastError: Error;
       try {
-        return parseLlmJson<T>(currentRaw);
-      } catch (err) {
-        lastError = err as Error;
-      }
-
-      for (let attempt = 1; attempt <= repairAttempts; attempt += 1) {
+        return parseLlmJson<T>(raw);
+      } catch (firstError) {
         this.logger.warn(
-          `Invalid JSON from LLM (${lastError.message}); attempting repair pass ${attempt}/${repairAttempts}.`,
+          `Invalid JSON from LLM (${(firstError as Error).message}); attempting repair pass.`,
         );
-
-        const candidate = extractJsonCandidate(currentRaw);
-        const errorContext = formatJsonErrorContext(candidate, lastError);
-        const repairUserPrompt = [
-          'Fix the following malformed JSON and return ONLY valid, complete, compact JSON (no markdown fences, no comments, no trailing commas, properly escaped quotes).',
-          `JSON parse error: ${lastError.message}`,
-          errorContext ? `\nError location snippet:\n${errorContext}` : '',
-          `\nMalformed JSON:\n${currentRaw}`,
-        ]
-          .filter(Boolean)
-          .join('\n');
-
         const repaired = await this.invokeChat(
-          'You repair malformed JSON. Return ONLY valid, complete, compact JSON matching the intended structure without explanations.',
-          repairUserPrompt,
-          { temperature: 0, maxTokens: repairMaxTokens, useJsonMode: true },
+          'You repair malformed JSON. Return ONLY valid JSON matching the intended structure without explanations.',
+          `Fix the following malformed JSON and return only valid JSON:\n\n${raw}`,
+          { temperature: 0, maxTokens: options.maxTokens ?? this.config.maxTokens, useJsonMode: true },
         );
-
-        try {
-          return parseLlmJson<T>(repaired);
-        } catch (err) {
-          lastError = err as Error;
-          if (repaired.trim().length > 0) {
-            currentRaw = repaired;
-          }
-        }
+        return parseLlmJson<T>(repaired);
       }
-
-      if (repairAttempts > 0) {
-        this.logger.warn(
-          `JSON repair cycle exhausted after ${repairAttempts} attempts (${lastError.message}); retrying fresh generation.`,
-        );
-        const regenerated = await this.invokeChat(
-          `${systemPrompt}\n\nCRITICAL: Previous output produced invalid JSON (${lastError.message}). Return ONLY valid, complete, compact JSON on a single line without indentation, trailing commas, or unescaped quotes.`,
-          userPrompt,
-          { temperature: 0, maxTokens: repairMaxTokens, useJsonMode: true },
-        );
-        return parseLlmJson<T>(regenerated);
-      }
-
-      throw lastError;
     });
   }
 
@@ -338,9 +148,7 @@ export class LlmClientService {
     const timer = setTimeout(() => controller.abort(), this.config.timeoutMs);
 
     try {
-      const url = `${this.config.baseUrl}/chat/completions`;
-      this.logger.debug(`POST ${url} with body: ${JSON.stringify(body)}`);
-      return await fetch(url, {
+      return await fetch(`${this.config.baseUrl}/chat/completions`, {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -356,15 +164,9 @@ export class LlmClientService {
 
   private async readContent(response: Response): Promise<string> {
     const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string }; finish_reason?: string | null }>;
+      choices?: Array<{ message?: { content?: string } }>;
     };
-    const choice = payload.choices?.[0];
-    if (choice?.finish_reason === 'length') {
-      this.logger.warn(
-        'LLM output was truncated due to max_tokens limit (finish_reason=length); consider increasing LLM_MAX_TOKENS.',
-      );
-    }
-    const content = choice?.message?.content;
+    const content = payload.choices?.[0]?.message?.content;
     if (typeof content !== 'string') {
       throw new Error('LLM response did not contain choices[0].message.content');
     }

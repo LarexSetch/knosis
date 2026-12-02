@@ -1,5 +1,5 @@
 import { Separator } from 'radix-ui';
-import { FileText, Layers3, Play, Plus, RotateCcw, Trash2 } from 'lucide-react';
+import { FileText, Layers3, Play, Plus, Trash2 } from 'lucide-react';
 import { getImportStatusDisplay, normalizeImportStatus } from '../status';
 import type { ImportDetailsData } from '../types';
 
@@ -8,7 +8,6 @@ type ImportDetailsProps = {
   hasKnowledge: boolean;
   isLoading?: boolean;
   onStart: (knowledgeId: string, id: string) => void;
-  onResume: (knowledgeId: string, id: string) => void;
   onDelete: (knowledgeId: string, id: string) => void;
   onCreateKnowledge: () => void;
 };
@@ -26,7 +25,6 @@ export default function ImportDetails({
   hasKnowledge,
   isLoading = false,
   onStart,
-  onResume,
   onDelete,
   onCreateKnowledge,
 }: ImportDetailsProps) {
@@ -77,7 +75,6 @@ export default function ImportDetails({
   const StatusIcon = status.icon;
   const normalizedStatus = normalizeImportStatus(item.status);
   const canStart = normalizedStatus === 'pending' || normalizedStatus === 'failed';
-  const canResume = normalizedStatus === 'failed';
 
   return (
     <section
@@ -138,27 +135,15 @@ export default function ImportDetails({
       <Separator.Root className="my-4 h-px bg-neutral-800" decorative />
 
       <div className="flex items-center justify-between gap-2">
-        <div className="flex flex-wrap items-center gap-2">
-          {canResume && (
-            <button
-              className="inline-flex items-center gap-1.5 rounded border border-emerald-700 bg-emerald-900/50 px-3 py-1.5 text-xs font-medium text-emerald-100 hover:bg-emerald-800/60"
-              onClick={() => onResume(item.knowledge.id, item.id)}
-              type="button"
-            >
-              <RotateCcw aria-hidden="true" size={14} />
-              Продолжить
-            </button>
-          )}
-          <button
-            className="inline-flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-100 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
-            disabled={!canStart}
-            onClick={() => onStart(item.knowledge.id, item.id)}
-            type="button"
-          >
-            <Play aria-hidden="true" size={14} />
-            {canResume ? 'Начать заново' : 'Начать импорт'}
-          </button>
-        </div>
+        <button
+          className="inline-flex items-center gap-1.5 rounded border border-neutral-700 bg-neutral-800 px-3 py-1.5 text-xs font-medium text-neutral-100 hover:bg-neutral-700 disabled:cursor-not-allowed disabled:opacity-50"
+          disabled={!canStart}
+          onClick={() => onStart(item.knowledge.id, item.id)}
+          type="button"
+        >
+          <Play aria-hidden="true" size={14} />
+          Начать импорт
+        </button>
 
         <button
           className="inline-flex items-center gap-1.5 rounded px-3 py-1.5 text-xs text-red-300 hover:bg-red-950"
