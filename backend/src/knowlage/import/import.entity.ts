@@ -10,6 +10,14 @@ import {
 } from 'typeorm';
 import { OntologyEntity } from '../../ontology/ontology.entity';
 import { KnowledgeEntity } from '../knowledge.entity';
+import { ImportStatus } from './pipeline/pipeline.types';
+import type {
+  GraphDiffPatch,
+  ImportProgress,
+  ImportResultSummary,
+} from './pipeline/pipeline.types';
+
+export { ImportStatus };
 
 @Entity({ name: 'knowledge_import', schema: 'public' })
 export class KnowledgeImportEntity {
@@ -20,11 +28,29 @@ export class KnowledgeImportEntity {
   @Column({ type: 'varchar', length: 255 })
   name!: string;
 
-  @Column({ type: 'text', default: '', comment: 'text/plaint document body' })
+  @Column({ type: 'text', default: '', comment: 'text/plain document body' })
   document!: string;
 
-  @Column({ type: 'varchar', length: 100, default: '0' })
+  @Column({ type: 'varchar', length: 100, default: ImportStatus.PENDING })
   status!: ImportStatus;
+
+  @Column({ type: 'jsonb', nullable: true })
+  progress!: ImportProgress | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  diff_patch!: GraphDiffPatch | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  result_summary!: ImportResultSummary | null;
+
+  @Column({ type: 'text', nullable: true })
+  error_message!: string | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  started_at!: Date | null;
+
+  @Column({ type: 'timestamptz', nullable: true })
+  finished_at!: Date | null;
 
   @ManyToOne(() => OntologyEntity, { nullable: false })
   @JoinColumn({ name: 'ontology_id' })
@@ -39,9 +65,4 @@ export class KnowledgeImportEntity {
 
   @UpdateDateColumn({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   updated_at!: Date;
-}
-
-export enum ImportStatus {
-  PROCESSING,
-  DONE,
 }

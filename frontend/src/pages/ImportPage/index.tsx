@@ -8,6 +8,7 @@ import CreateKnowledgeDialog from './components/CreateKnowledgeDialog';
 import ImportDetails from './components/ImportDetails';
 import ImportResult from './components/ImportResult';
 import ImportsSidebar from './components/ImportsSidebar';
+import { normalizeImportStatus } from './status';
 import type {
   ImportDetailsData,
   ImportListItem,
@@ -34,6 +35,7 @@ export default function ImportPage() {
   const [createImportKnowledgeId, setCreateImportKnowledgeId] = useState<string | null>(null);
   const [isSubmittingKnowledge, setIsSubmittingKnowledge] = useState(false);
   const [isSubmittingImport, setIsSubmittingImport] = useState(false);
+  const [isApprovingImport, setIsApprovingImport] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const importsByKnowledgeRef = useRef(importsByKnowledge);
@@ -223,6 +225,9 @@ export default function ImportPage() {
         id: created.id,
         name: created.name,
         status: created.status,
+        progress: created.progress,
+        resultSummary: created.resultSummary,
+        errorMessage: created.errorMessage,
         ontology: created.ontology,
         knowledge: created.knowledge,
         createdAt: created.createdAt,
@@ -281,8 +286,89 @@ export default function ImportPage() {
     }
   }
 
-  function handleStartImport(_knowledgeId: string, _id: string) {
-    // Endpoint запуска импорта будет добавлен на следующем этапе.
+  const applyUpdatedImport = useCallback((updated: ImportDetailsData) => {
+    const knowledgeId = updated.knowledge.id;
+    const summaryItem: ImportListItem = {
+      id: updated.id,
+      name: updated.name,
+      status: updated.status,
+      progress: updated.progress,
+      resultSummary: updated.resultSummary,
+      errorMessage: updated.errorMessage,
+      ontology: updated.ontology,
+      knowledge: updated.knowledge,
+      createdAt: updated.createdAt,
+      updatedAt: updated.updatedAt,
+    };
+
+    setImportDetailsById((current) => ({ ...current, [updated.id]: updated }));
+    setImportsByKnowledge((current) => ({
+      ...current,
+      [knowledgeId]: (current[knowledgeId] ?? []).map((item) =>
+        item.id === updated.id ? summaryItem : item,
+      ),
+    }));
+  }, []);
+
+  useEffect(() => {
+    if (!selectedImport || normalizeImportStatus(selectedImport.status) !== 'processing') {
+      return;
+    }
+
+    const knowledgeId = selectedImport.knowledge.id;
+    const importId = selectedImport.id;
+
+    const timer = window.setInterval(() => {
+      void importService
+        .findById(knowledgeId, importId)
+        .then((fresh) => {
+          if (isMountedRef.current) {
+            applyUpdatedImport(fresh);
+          }
+        })
+        .catch(() => {
+          // Ignore transient polling failures
+        });
+    }, 2000);
+
+    return () => {
+      window.clearInterval(timer);
+    };
+  }, [applyUpdatedImport, selectedImport]);
+
+  async function handleStartImport(knowledgeId: string, id: string) {
+    try {
+      const updated = await importService.start(knowledgeId, id, { autoApprove: true });
+      if (!isMountedRef.current) {
+        return;
+      }
+      applyUpdatedImport(updated);
+      setErrorMessage(null);
+    } catch (error) {
+      if (isMountedRef.current) {
+        setErrorMessage(formatErrorMessage(error, 'Не удалось запустить импорт'));
+      }
+    }
+  }
+
+  async function handleApproveImport(knowledgeId: string, id: string) {
+    setIsApprovingImport(true);
+    try {
+      const updated = await importService.approve(knowledgeId, id);
+      if (!isMountedRef.current) {
+        return;
+      }
+      applyUpdatedImport(updated);
+      setErrorMessage(null);
+    } catch (error) {
+      if (isMountedRef.current) {
+        setErrorMessage(formatErrorMessage(error, 'Не удалось применить Diff-патч'));
+      }
+    } finally {
+      if (isMountedRef.current) {
+        setIsApprovingImport(false);
+      }
+    }
   }
 
   return (
@@ -326,9 +412,13 @@ export default function ImportPage() {
           item={selectedImport}
           onCreateKnowledge={() => setIsCreateKnowledgeOpen(true)}
           onDelete={(knowledgeId, id) => void handleDeleteImport(knowledgeId, id)}
-          onStart={handleStartImport}
+          onStart={(knowledgeId, id) => void handleStartImport(knowledgeId, id)}
         />
-        <ImportResult item={selectedImport} />
+        <ImportResult
+          isApproving={isApprovingImport}
+          item={selectedImport}
+          onApprove={(knowledgeId, id) => void handleApproveImport(knowledgeId, id)}
+        />
       </div>
 
       {isCreateKnowledgeOpen && (

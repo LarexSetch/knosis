@@ -7,7 +7,8 @@
     "build": "nest build",
     "start": "nest start",
     "start:dev": "nest start --watch",
-    "migrate": "nest build && node dist/database/run-migrations.js"
+    "migrate": "nest build && node dist/database/run-migrations.js",
+    "test": "nest build && node --test dist/**/*.spec.js"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
