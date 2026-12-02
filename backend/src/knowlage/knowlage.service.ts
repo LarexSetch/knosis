@@ -144,25 +144,29 @@ export class KnowledgeService implements GraphService {
     await this.withAgeManager(async (manager) => {
       for (const node of graph.nodes) {
         const ageLabel = toSafeAgeLabel(node.ontology.elementLabel, 'Entity');
-        const props = {
-          nodeId: node.id,
-          ontologyId: node.ontology.id,
-          elementLabel: node.ontology.elementLabel,
-          name: node.name,
-          summary: node.summary,
-          value: node.value,
-          meta: node.meta,
-          embedding: node.embeding ?? [],
-        };
 
         await this.executeCypher(
           manager,
           graphName,
           `MERGE (n:${ageLabel} {nodeId: $nodeId})
-           ON CREATE SET n = $props
-           ON MATCH SET n = $props
+           SET n.ontologyId = $ontologyId,
+               n.elementLabel = $elementLabel,
+               n.name = $name,
+               n.summary = $summary,
+               n.value = $value,
+               n.meta = $meta,
+               n.embedding = $embedding
            RETURN n`,
-          { nodeId: node.id, props },
+          {
+            nodeId: node.id,
+            ontologyId: node.ontology.id ?? '',
+            elementLabel: node.ontology.elementLabel,
+            name: node.name ?? '',
+            summary: node.summary ?? '',
+            value: node.value ?? '',
+            meta: node.meta ?? { position: { x: 0, y: 0 } },
+            embedding: node.embeding ?? [],
+          },
           ['v ag_catalog.agtype'],
         );
 
@@ -183,48 +187,43 @@ export class KnowledgeService implements GraphService {
 
       for (const rel of graph.relations) {
         const relLabel = toSafeAgeLabel(rel.ontology.relationLabel, 'RELATED_TO');
-        const props = {
-          edgeId: rel.id,
-          ontologyId: rel.ontology.id,
-          relationLabel: rel.ontology.relationLabel,
-          sourceId: rel.sourceId,
-          targetId: rel.targetId,
-        };
 
         await this.executeCypher(
           manager,
           graphName,
           `MATCH (s {nodeId: $sourceId}), (t {nodeId: $targetId})
            MERGE (s)-[r:${relLabel} {edgeId: $edgeId}]->(t)
-           ON CREATE SET r = $props
-           ON MATCH SET r = $props
+           SET r.ontologyId = $ontologyId,
+               r.relationLabel = $relationLabel,
+               r.sourceId = $sourceId,
+               r.targetId = $targetId
            RETURN r`,
           {
             sourceId: rel.sourceId,
             targetId: rel.targetId,
             edgeId: rel.id,
-            props,
+            ontologyId: rel.ontology.id ?? '',
+            relationLabel: rel.ontology.relationLabel,
           },
           ['e ag_catalog.agtype'],
         );
       }
 
       for (const ctx of graph.contexts) {
-        const props = {
-          contextId: ctx.id,
-          ontologyId: ctx.ontology.id,
-          contextLabel: ctx.ontology.contextLabel,
-          summary: ctx.summary,
-        };
-
         await this.executeCypher(
           manager,
           graphName,
           `MERGE (c:Context {contextId: $contextId})
-           ON CREATE SET c = $props
-           ON MATCH SET c = $props
+           SET c.ontologyId = $ontologyId,
+               c.contextLabel = $contextLabel,
+               c.summary = $summary
            RETURN c`,
-          { contextId: ctx.id, props },
+          {
+            contextId: ctx.id,
+            ontologyId: ctx.ontology.id ?? '',
+            contextLabel: ctx.ontology.contextLabel,
+            summary: ctx.summary ?? '',
+          },
           ['c ag_catalog.agtype'],
         );
       }
@@ -235,19 +234,15 @@ export class KnowledgeService implements GraphService {
           graphName,
           `MATCH (c:Context {contextId: $sourceId}), (n {nodeId: $targetId})
            MERGE (c)-[r:HAS_CONTEXT {relId: $relId}]->(n)
-           ON CREATE SET r = $props
-           ON MATCH SET r = $props
+           SET r.name = $name,
+               r.sourceId = $sourceId,
+               r.targetId = $targetId
            RETURN r`,
           {
             sourceId: ctxRel.sourceId,
             targetId: ctxRel.targetId,
             relId: ctxRel.id,
-            props: {
-              relId: ctxRel.id,
-              name: ctxRel.name,
-              sourceId: ctxRel.sourceId,
-              targetId: ctxRel.targetId,
-            },
+            name: ctxRel.name ?? '',
           },
           ['r ag_catalog.agtype'],
         );

@@ -37,6 +37,7 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-knosis}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      LLM_BASE_URL: http://host.docker.internal:8080/v1
     volumes:
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./backend/tsconfig.json:/app/backend/tsconfig.json:ro
@@ -44,6 +45,8 @@ services:
       - ./backend/src:/app/backend/src
     ports:
       - "${PORT:-3000}:3000"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     healthcheck:
       test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/health').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
       interval: 5s

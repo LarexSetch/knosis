@@ -20,16 +20,19 @@ export class StagingSummarizerService {
 
   async summarizeGraph(
     graph: StagingGraph,
-    onVertexSummarized?: (done: number, total: number) => Promise<void> | void,
+    onVertexSummarized?: (done: number, total: number, vertexKey: string) => Promise<void> | void,
+    alreadySummarizedKeys?: Set<string>,
   ): Promise<void> {
     const vertices = Array.from(graph.vertices.values());
     const total = vertices.length;
 
     for (let i = 0; i < vertices.length; i += 1) {
       const vertex = vertices[i];
-      await this.summarizeVertex(vertex);
+      if (!alreadySummarizedKeys?.has(vertex.key)) {
+        await this.summarizeVertex(vertex);
+      }
       if (onVertexSummarized) {
-        await onVertexSummarized(i + 1, total);
+        await onVertexSummarized(i + 1, total, vertex.key);
       }
     }
 

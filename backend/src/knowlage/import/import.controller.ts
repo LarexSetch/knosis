@@ -138,6 +138,21 @@ export class ImportController {
     return this.toDetailResponse(entity, entity.ontology, entity.knowledge);
   }
 
+  @Post(':id/resume')
+  @HttpCode(HttpStatus.ACCEPTED)
+  async resume(
+    @Param() params: GetKnowledgeImportRequest,
+    @Body() request?: StartKnowledgeImportRequest,
+  ): Promise<GetKnowledgeImportResponse> {
+    const entity = await this.importPipeline.resumeImport(
+      params.knowledgeId,
+      params.id,
+      { autoApprove: request?.autoApprove },
+    );
+
+    return this.toDetailResponse(entity, entity.ontology, entity.knowledge);
+  }
+
   @Post(':id/approve')
   async approve(
     @Param() params: GetKnowledgeImportRequest,

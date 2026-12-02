@@ -218,3 +218,22 @@ export interface ImportResultSummary {
   appliedAt?: string;
   stats: GraphDiffPatch['stats'];
 }
+
+export interface SerializedStagingGraph {
+  vertices: Array<[string, StagingVertex]>;
+  edges: Array<[string, StagingEdge]>;
+  contexts: Array<[string, StagingContext]>;
+  aliasIndex: Array<[string, string]>;
+}
+
+export interface ImportCheckpoint {
+  stage: 'extracting' | 'summarizing' | 'resolving' | 'applying';
+  autoApprove: boolean;
+  chunks: DocumentChunk[];
+  completedChunkIndices: number[];
+  stagingGraph: SerializedStagingGraph;
+  summarizedVertexKeys: string[];
+  resolutions: Array<[string, VertexResolutionResult]>;
+  candidateLookup: Array<[string, IndexedKnowledgeNode]>;
+  updatedAt: string;
+}
