@@ -53,7 +53,7 @@ export class KnowledgeController {
         summary: request.summary,
       });
       const created = await manager.save(entity);
-      await this.knowledgeService.createGraph(created.id, manager);
+      await this.knowledgeService.createGraph(created.id);
       return created;
     });
 
@@ -143,7 +143,7 @@ export class KnowledgeController {
       if (!result.affected) {
         throw new NotFoundException(`Knowledge "${request.id}" was not found`);
       }
-      await this.knowledgeService.dropGraph(request.id, manager);
+      await this.knowledgeService.dropGraph(request.id);
     });
   }
 
