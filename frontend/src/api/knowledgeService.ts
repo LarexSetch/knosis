@@ -1,9 +1,9 @@
-import type { CreateKnowledgeRequest } from '../../../backend/src/knowlage/dto/requests.dto';
+import type { CreateKnowledgeRequest } from '../../../backend/src/knowledge/dto/requests.dto';
 import type {
   CreateKnowledgeResponse,
   GetKnowledgeResponse,
   ListKnowledgeResponse,
-} from '../../../backend/src/knowlage/dto/responses.dto';
+} from '../../../backend/src/knowledge/dto/responses.dto';
 import { DEFAULT_API_BASE_URL, normalizeBaseUrl, requestJson, sendRequest } from './httpClient';
 
 /**

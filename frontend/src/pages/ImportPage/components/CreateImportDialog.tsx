@@ -1,7 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import { Dialog } from 'radix-ui';
 import { X } from 'lucide-react';
-import type { CreateKnowledgeImportRequest } from '../../../../../backend/src/knowlage/import/dto/request.dto';
+import type { CreateKnowledgeImportRequest } from '../../../../../backend/src/knowledge/import/dto/request.dto';
 import type { KnowledgeListItem, OntologyOption } from '../types';
 
 type CreateImportDialogProps = {

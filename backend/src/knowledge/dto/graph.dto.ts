@@ -1,4 +1,4 @@
-export interface KnowlageGraph {
+export interface KnowledgeGraph {
   id: string;
   ontologyId: string;
   name: string;
@@ -9,8 +9,7 @@ export interface KnowlageGraph {
   contextRelations: ContextNodeRelation[];
 }
 
-export type KnowledgeGraphDocument = KnowlageGraph;
-export type KnowledgeGraph = KnowlageGraph;
+export type KnowledgeGraphDocument = KnowledgeGraph;
 
 export interface Node {
   id: string;

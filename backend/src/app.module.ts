@@ -3,7 +3,7 @@ import { AppController } from './app.controller';
 import { AppService } from './app.service';
 import { DatabaseModule } from './database/database.module';
 import { OntologyModule } from './ontology/ontology.module';
-import { KnowledgeModule } from './knowlage/knowledge.module';
+import { KnowledgeModule } from './knowledge/knowledge.module';
 
 @Module({
   imports: [DatabaseModule, OntologyModule, KnowledgeModule],

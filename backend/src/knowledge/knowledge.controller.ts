@@ -29,7 +29,7 @@ import type {
 } from './dto/responses.dto';
 import type { KnowledgeGraph } from './dto/graph.dto';
 import { KnowledgeEntity } from './knowledge.entity';
-import { KnowledgeService } from './knowlage.service';
+import { KnowledgeService } from './knowledge.service';
 
 @Controller(['knowledge', 'knowlage'])
 export class KnowledgeController {

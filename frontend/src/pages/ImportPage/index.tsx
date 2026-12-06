@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { importService } from '../../api/importService';
 import { knowledgeService } from '../../api/knowledgeService';
 import { ontologyService } from '../../api/ontologyService';
-import type { CreateKnowledgeImportRequest } from '../../../../backend/src/knowlage/import/dto/request.dto';
+import type { CreateKnowledgeImportRequest } from '../../../../backend/src/knowledge/import/dto/request.dto';
 import CreateImportDialog from './components/CreateImportDialog';
 import CreateKnowledgeDialog from './components/CreateKnowledgeDialog';
 import ImportDetails from './components/ImportDetails';

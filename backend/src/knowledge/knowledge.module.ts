@@ -3,7 +3,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { OntologyEntity } from '../ontology/ontology.entity';
 import { KnowledgeController } from './knowledge.controller';
 import { KnowledgeEntity } from './knowledge.entity';
-import { KnowledgeService } from './knowlage.service';
+import { KnowledgeService } from './knowledge.service';
 import { ImportController } from './import/import.controller';
 import { KnowledgeImportEntity } from './import/import.entity';
 

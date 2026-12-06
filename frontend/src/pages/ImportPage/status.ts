@@ -1,5 +1,5 @@
 import { CheckCircle2, Clock, Loader2, type LucideIcon } from 'lucide-react';
-import type { ImportStatus } from '../../../../backend/src/knowlage/import/import.entity';
+import type { ImportStatus } from '../../../../backend/src/knowledge/import/import.entity';
 
 export interface StatusDisplay {
   label: string;
