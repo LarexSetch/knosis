@@ -10,3 +10,30 @@ export interface ConceptRelation {
   predicate: string;
   target: string;
 }
+
+/** One immutable concept version, as stored in the chat's graph. */
+export interface ConceptVersion {
+  uid: string;
+  name: string;
+  description: string;
+  messageId: string;
+  createdAt: string;
+  /** True for the latest version of the concept (no newer version after it). */
+  current: boolean;
+}
+
+/** An edge between two concept versions, by `uid`. */
+export interface ConceptGraphEdge {
+  source: string;
+  predicate: string;
+  target: string;
+}
+
+/** The whole concept graph of a chat. */
+export interface ConceptGraph {
+  concepts: ConceptVersion[];
+  /** `Relation` edges between concepts. */
+  relations: ConceptGraphEdge[];
+  /** `Evolves` edges from a concept version to its next version. */
+  evolutions: ConceptGraphEdge[];
+}

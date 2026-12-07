@@ -3,6 +3,7 @@ import type {
   CreateMessageRequest,
 } from '../../../backend/src/chat/dto/requests.dto';
 import type {
+  ConceptGraphResponse,
   CreateChatResponse,
   CreateMessageResponse,
   ListChatsResponse,
@@ -17,6 +18,7 @@ export interface ChatService {
   findAll(): Promise<ListChatsResponse>;
   create(request: CreateChatRequest): Promise<CreateChatResponse>;
   delete(id: string): Promise<void>;
+  findGraph(chatId: string): Promise<ConceptGraphResponse>;
   findMessages(chatId: string): Promise<ListMessagesResponse>;
   createMessage(chatId: string, request: CreateMessageRequest): Promise<CreateMessageResponse>;
   deleteMessage(chatId: string, id: string): Promise<void>;
@@ -46,6 +48,12 @@ export class HttpChatService implements ChatService {
 
   async delete(id: string): Promise<void> {
     await sendRequest(`${this.resourceUrl}/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  findGraph(chatId: string): Promise<ConceptGraphResponse> {
+    return requestJson<ConceptGraphResponse>(`${this.resourceUrl}/${encodeURIComponent(chatId)}/graph`, {
+      method: 'GET',
+    });
   }
 
   findMessages(chatId: string): Promise<ListMessagesResponse> {

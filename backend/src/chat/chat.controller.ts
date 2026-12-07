@@ -18,7 +18,7 @@ import { Repository } from 'typeorm';
 import { ChatEntity } from './chat.entity';
 import { toChatItem } from './chat.mapper';
 import type { CreateChatRequest } from './dto/requests.dto';
-import type { CreateChatResponse, ListChatsResponse } from './dto/responses.dto';
+import type { ConceptGraphResponse, CreateChatResponse, ListChatsResponse } from './dto/responses.dto';
 import { THREAD_SERVICE, type ThreadService } from './thread/thread.service';
 
 @Controller('chat')
@@ -59,6 +59,15 @@ export class ChatController {
     const entities = await this.chatRepository.find({ order: { updated_at: 'DESC' } });
     const items = entities.map(toChatItem);
     return { items, total: items.length };
+  }
+
+  @Get(':id/graph')
+  async graph(@Param('id', ParseUUIDPipe) id: string): Promise<ConceptGraphResponse> {
+    const chat = await this.chatRepository.findOne({ where: { id } });
+    if (!chat) {
+      throw new NotFoundException(`Chat "${id}" was not found`);
+    }
+    return this.threadService.graph(chat);
   }
 
   @Delete(':id')

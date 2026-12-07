@@ -7,7 +7,7 @@ import { toMessageItem } from '../chat.mapper';
 import type { MessageItem } from '../dto/responses.dto';
 import { MessageEntity } from '../message.entity';
 import { ThreadLlm } from './thread.llm';
-import type { ConceptRelation } from './thread.types';
+import type { ConceptGraph, ConceptRelation } from './thread.types';
 
 export const THREAD_SERVICE = 'ThreadService';
 
@@ -23,6 +23,8 @@ export interface ThreadService {
    * reply to it in the chat and returns the reply.
    */
   conceptualize(message: MessageEntity): Promise<MessageItem>;
+  /** Returns the chat's whole concept graph: all versions, relations and evolutions. */
+  graph(chat: ChatEntity): Promise<ConceptGraph>;
   /** Hook for message deletion: removes the concept versions the message created. */
   forget(message: MessageEntity): Promise<void>;
   /** Hook for chat deletion: removes the chat's concept graph with its whole schema. */
@@ -233,6 +235,28 @@ export class AgeThreadService implements ThreadService {
       );
       return toMessageItem(reply);
     });
+  }
+
+  async graph(chat: ChatEntity): Promise<ConceptGraph> {
+    const graph = this.toGraphName(chat.id);
+    const snapshot = await this.withAge(async (manager) => {
+      if (!(await this.graphExists(manager, graph))) {
+        return null;
+      }
+      await this.ensureGraph(manager, graph);
+      return this.loadSnapshot(manager, graph);
+    });
+    if (!snapshot) {
+      return { concepts: [], relations: [], evolutions: [] };
+    }
+
+    const current = new Set(this.latestNodes(snapshot).map((node) => node.uid));
+    const toEdge = (edge: Edge) => ({ source: edge.from, predicate: edge.predicate, target: edge.to });
+    return {
+      concepts: [...snapshot.nodes.values()].map((node) => ({ ...node, current: current.has(node.uid) })),
+      relations: snapshot.relations.map(toEdge),
+      evolutions: snapshot.evolutions.map(toEdge),
+    };
   }
 
   async forget(message: MessageEntity): Promise<void> {

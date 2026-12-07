@@ -1,3 +1,5 @@
+import type { ConceptGraph } from '../thread/thread.types';
+
 export interface ChatItem {
   id: string;
   name: string;
@@ -33,3 +35,6 @@ export interface ListMessagesResponse {
   items: MessageItem[];
   total: number;
 }
+
+/** The chat's concept graph: all concept versions, relations and evolutions. */
+export type ConceptGraphResponse = ConceptGraph;
