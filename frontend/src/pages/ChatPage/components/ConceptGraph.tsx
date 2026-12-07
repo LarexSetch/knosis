@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   Background,
   Controls,
@@ -6,8 +6,10 @@ import {
   Panel,
   Position,
   ReactFlow,
+  useNodesState,
   type Edge,
   type Node,
+  type XYPosition,
 } from '@xyflow/react';
 import type { ConceptGraphResponse } from '../../../../../backend/src/chat/dto/responses.dto';
 import '@xyflow/react/dist/style.css';
@@ -85,11 +87,28 @@ function layout(graph: ConceptGraphResponse): { nodes: Node[]; edges: Edge[] } {
   return { nodes, edges };
 }
 
-/** Part 3: the chat's concept graph, with zoom and pan. */
+/** Part 3: the chat's concept graph, with zoom, pan and draggable nodes. */
 export default function ConceptGraph({ graph, isLoading }: ConceptGraphProps) {
   const [selectedUid, setSelectedUid] = useState<string | null>(null);
-  const { nodes, edges } = useMemo(() => (graph ? layout(graph) : { nodes: [], edges: [] }), [graph]);
+  const layouted = useMemo(() => (graph ? layout(graph) : { nodes: [], edges: [] }), [graph]);
+  const [nodes, setNodes, onNodesChange] = useNodesState(layouted.nodes);
+  const edges = layouted.edges;
+  // Positions of nodes the user moved, by concept version uid: kept when the graph reloads.
+  const movedPositions = useRef(new Map<string, XYPosition>());
+  const [hasMoved, setHasMoved] = useState(false);
   const selected = graph?.concepts.find((concept) => concept.uid === selectedUid);
+
+  useEffect(() => {
+    setNodes(
+      layouted.nodes.map((node) => ({ ...node, position: movedPositions.current.get(node.id) ?? node.position })),
+    );
+  }, [layouted, setNodes]);
+
+  function resetLayout() {
+    movedPositions.current.clear();
+    setHasMoved(false);
+    setNodes(layouted.nodes);
+  }
 
   return (
     <section className="flex min-w-0 flex-1 flex-col">
@@ -108,10 +127,24 @@ export default function ConceptGraph({ graph, isLoading }: ConceptGraphProps) {
           nodes={nodes}
           nodesConnectable={false}
           onNodeClick={(_, node) => setSelectedUid(node.id)}
+          onNodeDragStop={(_, __, moved) => {
+            for (const node of moved) {
+              movedPositions.current.set(node.id, node.position);
+            }
+            setHasMoved(true);
+          }}
+          onNodesChange={onNodesChange}
           onPaneClick={() => setSelectedUid(null)}
         >
           <Background />
           <Controls showInteractive={false} />
+          {hasMoved && (
+            <Panel position="bottom-right">
+              <button className="rounded border border-neutral-700 bg-neutral-900 px-2 py-1 text-xs hover:bg-neutral-800" onClick={resetLayout} type="button">
+                Сбросить расположение
+              </button>
+            </Panel>
+          )}
           {nodes.length === 0 && !isLoading && (
             <Panel position="top-center">
               <p className="text-sm text-neutral-400">Концептов пока нет</p>
