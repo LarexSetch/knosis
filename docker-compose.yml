@@ -37,6 +37,10 @@ services:
       POSTGRES_DB: ${POSTGRES_DB:-knosis}
       FRONTEND_ORIGIN: ${FRONTEND_ORIGIN:-http://localhost:5173}
       AUTO_MIGRATE: ${AUTO_MIGRATE:-true}
+      DEEPSEEK_API_KEY: ${DEEPSEEK_API_KEY:-}
+      DEEPSEEK_MODEL: ${DEEPSEEK_MODEL:-deepseek-flash}
+      DEEPSEEK_THINKING: ${DEEPSEEK_THINKING:-enabled}
+      THREAD_LLM_LOG_LIMIT: ${THREAD_LLM_LOG_LIMIT:-0}
     volumes:
       - ./tsconfig.json:/app/tsconfig.json:ro
       - ./backend/tsconfig.json:/app/backend/tsconfig.json:ro

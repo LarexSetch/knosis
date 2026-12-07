@@ -10,6 +10,9 @@ import {
 } from 'typeorm';
 import { ChatEntity } from './chat.entity';
 
+/** Who wrote a message: the user, or the assistant replying via the thread service. */
+export type MessageRole = 'user' | 'assistant';
+
 /**
  * TypeORM entity representing a row in the `message` table.
  */
@@ -28,6 +31,9 @@ export class MessageEntity {
 
   @Column({ type: 'text', default: '' })
   body!: string;
+
+  @Column({ type: 'varchar', length: 20, default: 'user' })
+  role!: MessageRole;
 
   @CreateDateColumn({ type: 'timestamptz', default: () => 'CURRENT_TIMESTAMP' })
   created_at!: Date;

@@ -1,8 +1,14 @@
 import {
+  BadGatewayException,
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  Logger,
   NotFoundException,
   Param,
   ParseUUIDPipe,
@@ -15,15 +21,20 @@ import { toMessageItem } from './chat.mapper';
 import type { CreateMessageRequest } from './dto/requests.dto';
 import type { CreateMessageResponse, ListMessagesResponse } from './dto/responses.dto';
 import { MessageEntity } from './message.entity';
+import { THREAD_SERVICE, type ThreadService } from './thread/thread.service';
 
 @Controller('chat/:chatId/message')
 export class MessageController {
+  private readonly logger = new Logger(MessageController.name);
+
   constructor(
     @InjectRepository(ChatEntity)
     private readonly chatRepository: Repository<ChatEntity>,
     @InjectRepository(MessageEntity)
     private readonly messageRepository: Repository<MessageEntity>,
     private readonly dataSource: DataSource,
+    @Inject(THREAD_SERVICE)
+    private readonly threadService: ThreadService,
   ) {}
 
   @Post()
@@ -42,13 +53,21 @@ export class MessageController {
         throw new NotFoundException(`Chat "${chatId}" was not found`);
       }
 
-      const message = await manager.save(manager.create(MessageEntity, { chat_id: chatId, body }));
+      const message = await manager.save(manager.create(MessageEntity, { chat_id: chatId, role: 'user', body }));
       // Bump the chat so the chat list stays ordered by latest activity.
       await manager.update(ChatEntity, chatId, { updated_at: new Date() });
       return message;
     });
 
-    return toMessageItem(saved);
+    // Hook: update the concept graph and get the assistant's reply (waits for the LLM).
+    try {
+      const reply = await this.threadService.conceptualize(saved);
+      return { message: toMessageItem(saved), reply };
+    } catch (error) {
+      this.logger.error(`Conceptualizing message ${saved.id} failed: ${String(error)}`);
+      // The user message stays saved; the client reloads the messages to show it.
+      throw new BadGatewayException(`Message ${saved.id} was saved, but no reply could be generated`);
+    }
   }
 
   @Get()
@@ -64,5 +83,26 @@ export class MessageController {
     });
     const items = entities.map(toMessageItem);
     return { items, total: items.length };
+  }
+
+  @Delete(':id')
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async delete(
+    @Param('chatId', ParseUUIDPipe) chatId: string,
+    @Param('id', ParseUUIDPipe) id: string,
+  ): Promise<void> {
+    const message = await this.findMessage(chatId, id);
+
+    // Hook: remove the concept versions this message created, then the message.
+    await this.threadService.forget(message);
+    await this.messageRepository.delete(message.id);
+  }
+
+  private async findMessage(chatId: string, id: string): Promise<MessageEntity> {
+    const message = await this.messageRepository.findOne({ where: { id, chat_id: chatId } });
+    if (!message) {
+      throw new NotFoundException(`Message "${id}" of chat "${chatId}" was not found`);
+    }
+    return message;
   }
 }

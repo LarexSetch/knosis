@@ -19,6 +19,7 @@ export function toMessageItem(entity: MessageEntity): MessageItem {
   return {
     id: entity.id,
     chatId: entity.chat_id,
+    role: entity.role,
     body: entity.body,
     createdAt: toIsoString(entity.created_at),
     updatedAt: toIsoString(entity.updated_at),

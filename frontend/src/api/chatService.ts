@@ -19,6 +19,7 @@ export interface ChatService {
   delete(id: string): Promise<void>;
   findMessages(chatId: string): Promise<ListMessagesResponse>;
   createMessage(chatId: string, request: CreateMessageRequest): Promise<CreateMessageResponse>;
+  deleteMessage(chatId: string, id: string): Promise<void>;
 }
 
 /**
@@ -57,6 +58,10 @@ export class HttpChatService implements ChatService {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
     });
+  }
+
+  async deleteMessage(chatId: string, id: string): Promise<void> {
+    await sendRequest(`${this.messagesUrl(chatId)}/${encodeURIComponent(id)}`, { method: 'DELETE' });
   }
 
   private messagesUrl(chatId: string): string {

@@ -54,7 +54,7 @@ export default function ChatPage() {
 
   useEffect(() => {
     endRef.current?.scrollIntoView({ block: 'end' });
-  }, [messages]);
+  }, [messages, isSending]);
 
   async function handleCreateChat(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -95,22 +95,41 @@ export default function ChatPage() {
     }
     setIsSending(true);
     try {
-      const created = await chatService.createMessage(chatId, { body });
+      const { message, reply } = await chatService.createMessage(chatId, { body });
       setDraft('');
       if (selectedIdRef.current === chatId) {
-        setMessages((current) => [...current, created]);
+        setMessages((current) => [...current, message, reply]);
       }
       // Move the chat to the top, as the backend now orders it by latest activity.
       setChats((current) => {
         const chat = current.find((item) => item.id === chatId);
         return chat
-          ? [{ ...chat, updatedAt: created.createdAt }, ...current.filter((item) => item.id !== chatId)]
+          ? [{ ...chat, updatedAt: reply.createdAt }, ...current.filter((item) => item.id !== chatId)]
           : current;
       });
     } catch (e) {
-      setError(errorText(e, 'Не удалось отправить сообщение'));
+      setError(errorText(e, 'Не удалось получить ответ'));
+      // The user message may have been saved without a reply: reload to show it.
+      try {
+        const response = await chatService.findMessages(chatId);
+        if (selectedIdRef.current === chatId) {
+          setMessages(response.items);
+          setDraft('');
+        }
+      } catch {
+        // Keep the draft so the user can retry.
+      }
     } finally {
       setIsSending(false);
+    }
+  }
+
+  async function handleDeleteMessage(message: MessageItem) {
+    try {
+      await chatService.deleteMessage(message.chatId, message.id);
+      setMessages((current) => current.filter((item) => item.id !== message.id));
+    } catch (e) {
+      setError(errorText(e, 'Не удалось удалить сообщение'));
     }
   }
 
@@ -165,13 +184,29 @@ export default function ChatPage() {
             <h1 className="border-b border-neutral-800 p-2 text-sm font-medium">{selectedChat.name}</h1>
             <ScrollArea.Root className="min-h-0 flex-1">
               <ScrollArea.Viewport className="h-full p-3">
-                <div className="flex flex-col items-end gap-2">
+                <div className="flex flex-col gap-2">
                   {messages.map((message) => (
-                    <div className="max-w-[70%] rounded-lg bg-neutral-800 px-3 py-2" key={message.id}>
+                    <div
+                      className={`group max-w-[70%] rounded-lg px-3 py-2 ${message.role === 'user' ? 'self-end bg-neutral-700' : 'self-start bg-neutral-800'}`}
+                      key={message.id}
+                    >
                       <p className="whitespace-pre-wrap break-words text-sm">{message.body}</p>
-                      <time className="text-xs text-neutral-400" dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
+                      <div className="flex items-center justify-between gap-2">
+                        <time className="text-xs text-neutral-400" dateTime={message.createdAt}>{formatTime(message.createdAt)}</time>
+                        <button aria-label="Удалить сообщение" className="opacity-0 group-hover:opacity-100 focus:opacity-100" onClick={() => void handleDeleteMessage(message)} type="button">
+                          <Trash2 size={12} />
+                        </button>
+                      </div>
                     </div>
                   ))}
+                  {isSending && (
+                    <>
+                      <div className="max-w-[70%] self-end rounded-lg bg-neutral-700 px-3 py-2 opacity-60">
+                        <p className="whitespace-pre-wrap break-words text-sm">{draft.trim()}</p>
+                      </div>
+                      <p className="self-start text-sm text-neutral-400">Ассистент отвечает…</p>
+                    </>
+                  )}
                   <div ref={endRef} />
                 </div>
               </ScrollArea.Viewport>
@@ -195,6 +230,7 @@ export default function ChatPage() {
                     onChange={(event) => setDraft(event.target.value)}
                     onKeyDown={handleDraftKeyDown}
                     placeholder="Сообщение… (Enter — отправить, Shift+Enter — новая строка)"
+                    readOnly={isSending}
                     rows={2}
                     value={draft}
                   />

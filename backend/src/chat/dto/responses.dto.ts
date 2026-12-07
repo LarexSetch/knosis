@@ -12,15 +12,22 @@ export interface ListChatsResponse {
   total: number;
 }
 
+export type MessageRole = 'user' | 'assistant';
+
 export interface MessageItem {
   id: string;
   chatId: string;
+  role: MessageRole;
   body: string;
   createdAt: string;
   updatedAt: string;
 }
 
-export type CreateMessageResponse = MessageItem;
+/** The saved user message and the assistant's reply to it. */
+export interface CreateMessageResponse {
+  message: MessageItem;
+  reply: MessageItem;
+}
 
 export interface ListMessagesResponse {
   items: MessageItem[];
