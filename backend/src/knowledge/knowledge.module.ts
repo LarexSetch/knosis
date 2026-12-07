@@ -4,12 +4,10 @@ import { OntologyEntity } from '../ontology/ontology.entity';
 import { KnowledgeController } from './knowledge.controller';
 import { KnowledgeEntity } from './knowledge.entity';
 import { KnowledgeService } from './knowledge.service';
-import { ImportController } from './import/import.controller';
-import { KnowledgeImportEntity } from './import/import.entity';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([KnowledgeEntity, OntologyEntity, KnowledgeImportEntity])],
-  controllers: [KnowledgeController, ImportController],
+  imports: [TypeOrmModule.forFeature([KnowledgeEntity, OntologyEntity])],
+  controllers: [KnowledgeController],
   providers: [KnowledgeService],
   exports: [TypeOrmModule, KnowledgeService],
 })
