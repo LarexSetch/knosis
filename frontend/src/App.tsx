@@ -1,7 +1,8 @@
 import { Avatar, DropdownMenu } from 'radix-ui';
-import { ChevronDown, Command, FileText, Layers3, LayoutDashboard, Network, Settings } from 'lucide-react';
+import { ChevronDown, Command, FileText, Layers3, LayoutDashboard, MessageSquare, Network, Settings } from 'lucide-react';
 import { Link, Outlet, Route, Routes } from 'react-router-dom';
 import GraphPage from './pages/GraphPage';
+import ChatPage from './pages/ChatPage';
 import HomePage from './pages/HomePage';
 import OntologyPage from './pages/OntologyPage';
 
@@ -10,6 +11,7 @@ const applications = [
   { label: 'Граф знаний', icon: Network, to: '/graph' },
   { label: 'Документы', icon: FileText, to: '/documents' },
   { label: 'Онтология', icon: Layers3, to: '/ontology' },
+  { label: 'Чат', icon: MessageSquare, to: '/chat' },
 ];
 
 function AppHeader() {
@@ -103,6 +105,7 @@ export function App() {
         <Route path="graph" element={<GraphPage />} />
         <Route path="documents" element={<DocumentsPage />} />
         <Route path="ontology" element={<OntologyPage />} />
+        <Route path="chat" element={<ChatPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Route>
     </Routes>
