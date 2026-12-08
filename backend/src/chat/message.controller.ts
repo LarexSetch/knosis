@@ -59,12 +59,12 @@ export class MessageController {
       return message;
     });
 
-    // Hook: update the concept graph and get the assistant's reply (waits for the LLM).
+    // Hook: run the dialogue workflow on the message and get the assistant's reply (waits for the LLM).
     try {
-      const reply = await this.threadService.conceptualize(saved);
+      const reply = await this.threadService.respond(saved);
       return { message: toMessageItem(saved), reply };
     } catch (error) {
-      this.logger.error(`Conceptualizing message ${saved.id} failed: ${String(error)}`);
+      this.logger.error(`Responding to message ${saved.id} failed: ${String(error)}`);
       // The user message stays saved; the client reloads the messages to show it.
       throw new BadGatewayException(`Message ${saved.id} was saved, but no reply could be generated`);
     }
@@ -93,7 +93,7 @@ export class MessageController {
   ): Promise<void> {
     const message = await this.findMessage(chatId, id);
 
-    // Hook: remove the concept versions this message created, then the message.
+    // Hook: remove the graph elements this message created, then the message.
     await this.threadService.forget(message);
     await this.messageRepository.delete(message.id);
   }

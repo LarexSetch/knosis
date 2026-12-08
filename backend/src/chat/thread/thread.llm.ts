@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { loadPrompt, type PromptName } from './thread.prompts';
-import type { Concept, ConceptRelation } from './thread.types';
+import type { BoundType } from './thread.types';
+import { isElementKind, isLinkType, type Analysis, type ProposedElement, type ProposedLink } from './dialogue';
 
 const API_URL = (process.env.DEEPSEEK_API_URL ?? 'https://api.deepseek.com').replace(/\/+$/, '');
 const MODEL = process.env.DEEPSEEK_MODEL ?? 'deepseek-flash';
@@ -13,19 +14,10 @@ const BLANK_RETRIES = 2;
 
 type ReasoningEffort = 'low' | 'high' | 'max';
 
-/** A concept the LLM returns: brand new (`previous` null) or a new version of a current concept. */
-export interface ConceptVersionUpdate {
-  name: string;
-  description: string;
-  previous: string | null;
-  predicate: string | null;
-}
-
-/** Result of one conceptualize call: the concept graph update and the reply to the user. */
-export interface ConceptUpdate {
-  concepts: ConceptVersionUpdate[];
-  relations: ConceptRelation[];
-  reply: string;
+/** A message of the conversation as shown to the LLM. */
+export interface PromptMessage {
+  role: 'user' | 'assistant';
+  body: string;
 }
 
 interface ChatCompletionResponse {
@@ -46,40 +38,60 @@ function clip(text: string): string {
 }
 
 /**
- * DeepSeek chat-completions calls (plain HTTP) used by the thread service: one call per user message
- * returns the concept graph update and the assistant's reply.
+ * DeepSeek chat-completions calls (plain HTTP) used by the thread service, two per user message:
+ * `analyze` updates the dialogue graph, `respond` writes the reply for the evaluated dialogue state.
  */
 @Injectable()
 export class ThreadLlm {
   private readonly logger = new Logger(ThreadLlm.name);
 
-  async conceptualize(
-    message: string,
-    concepts: Concept[],
-    relations: ConceptRelation[],
-  ): Promise<ConceptUpdate> {
+  /** Analyzing: extracts intents and objects, drafts results, applies bounds and checks approval. */
+  async analyze(graph: unknown, history: PromptMessage[], message: string): Promise<Analysis> {
     const content = [
-      `<current_concepts>\n${JSON.stringify(concepts)}\n</current_concepts>`,
-      `<current_relations>\n${JSON.stringify(relations)}\n</current_relations>`,
+      `<dialogue_graph>\n${JSON.stringify(graph)}\n</dialogue_graph>`,
+      `<recent_messages>\n${JSON.stringify(history)}\n</recent_messages>`,
       `<new_message>\n${message}\n</new_message>`,
     ].join('\n\n');
 
-    const result = await this.completeJson('conceptualize', content, 'high');
-    return {
-      concepts: this.arrayOf(result.concepts)
-        .filter((item) => typeof item?.name === 'string' && typeof item?.description === 'string')
-        .map((item) => ({
-          name: item.name,
-          description: item.description,
-          previous: typeof item.previous === 'string' && item.previous.trim() ? item.previous : null,
-          predicate: typeof item.predicate === 'string' && item.predicate.trim() ? item.predicate : null,
-        })),
-      relations: this.arrayOf(result.relations).filter(
-        (item): item is ConceptRelation =>
-          typeof item?.source === 'string' && typeof item?.predicate === 'string' && typeof item?.target === 'string',
-      ),
-      reply: typeof result.reply === 'string' ? result.reply.trim() : '',
-    };
+    const result = await this.completeJson('analyze', content, 'high');
+    const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+    const elements = this.arrayOf(result.elements).flatMap((item): ProposedElement[] => {
+      const ref = text(item?.ref);
+      const title = text(item?.title);
+      if (!ref || !title || !isElementKind(item?.kind)) {
+        return [];
+      }
+      return [
+        {
+          ref,
+          kind: item.kind,
+          title,
+          description: text(item.description),
+          ...(item.kind === 'bound'
+            ? { boundType: (item.type === 'requires' ? 'requires' : 'constraints_by') as BoundType, satisfied: item.satisfied === true }
+            : {}),
+          ...(item.kind === 'result' && text(item.intent) ? { intent: text(item.intent) } : {}),
+        },
+      ];
+    });
+    const links = this.arrayOf(result.links).flatMap((item): ProposedLink[] =>
+      text(item?.source) && text(item?.target) && isLinkType(item?.type)
+        ? [{ source: text(item.source), type: item.type, target: text(item.target) }]
+        : [],
+    );
+    const approved = this.arrayOf(result.approved).map(text).filter(Boolean);
+    return { elements, links, approved };
+  }
+
+  /** Writes the assistant's reply for the state the graph evaluated to (Clarifying, ProposingResult, Finalizing). */
+  async respond(context: unknown, history: PromptMessage[], message: string): Promise<string> {
+    const content = [
+      `<dialogue>\n${JSON.stringify(context)}\n</dialogue>`,
+      `<recent_messages>\n${JSON.stringify(history)}\n</recent_messages>`,
+      `<new_message>\n${message}\n</new_message>`,
+    ].join('\n\n');
+    const result = await this.completeJson('respond', content, 'low');
+    return typeof result.reply === 'string' ? result.reply.trim() : '';
   }
 
   /**

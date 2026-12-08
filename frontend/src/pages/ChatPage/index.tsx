@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { chatService } from '../../api/chatService';
 import type {
   ChatItem,
-  ConceptGraphResponse,
+  DialogueGraphResponse,
   MessageItem,
 } from '../../../../backend/src/chat/dto/responses.dto';
 import ChatList from './components/ChatList';
@@ -18,7 +18,7 @@ export default function ChatPage() {
   const [chats, setChats] = useState<ChatItem[]>([]);
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [messages, setMessages] = useState<MessageItem[]>([]);
-  const [graph, setGraph] = useState<ConceptGraphResponse | null>(null);
+  const [graph, setGraph] = useState<DialogueGraphResponse | null>(null);
   const [isGraphLoading, setIsGraphLoading] = useState(false);
   const [isSending, setIsSending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -35,7 +35,7 @@ export default function ChatPage() {
         setGraph(response);
       }
     } catch (e) {
-      setError(errorText(e, 'Не удалось загрузить граф концептов'));
+      setError(errorText(e, 'Не удалось загрузить граф диалога'));
     } finally {
       setIsGraphLoading(false);
     }

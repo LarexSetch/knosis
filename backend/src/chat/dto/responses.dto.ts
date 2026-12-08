@@ -1,4 +1,4 @@
-import type { ConceptGraph } from '../thread/thread.types';
+import type { DialogueGraph } from '../thread/thread.types';
 
 export interface ChatItem {
   id: string;
@@ -36,5 +36,5 @@ export interface ListMessagesResponse {
   total: number;
 }
 
-/** The chat's concept graph: all concept versions, relations and evolutions. */
-export type ConceptGraphResponse = ConceptGraph;
+/** The chat's dialogue graph: intents, results, dialogue objects, their relations and the dialogue state. */
+export type DialogueGraphResponse = DialogueGraph;

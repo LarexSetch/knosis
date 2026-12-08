@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 
-export type PromptName = 'conceptualize';
+export type PromptName = 'analyze' | 'respond';
 
 /**
  * Loads prompt files (`prompts/<name>.md`) from local storage.
